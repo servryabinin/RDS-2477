@@ -47,7 +47,6 @@ CapWatcherPythonInterface/
 ├── app/
 │   ├── theme.py            # палитра, QSS, функция em()
 │   ├── assets.py           # загрузка картинок и AspectImage
-│   ├── contour.py          # поиск контура крышки (порт CapContourUtils)
 │   ├── widgets.py          # общие виджеты и секции
 │   ├── main_window.py      # главное окно и вкладки
 │   └── pages/
@@ -55,6 +54,11 @@ CapWatcherPythonInterface/
 │       ├── recipes.py      # «Рецепты»
 │       ├── detectors.py    # «Детекторы»
 │       └── settings.py     # «Настройки камер и модуля»
+├── ImageProcessing/
+│   ├── ContourProcessor/
+│   │   ├── contour.py      # поиск контура (порт CapContourUtils)
+│   │   └── enums.py        # типы крышек и контрастность
+│   └── DefectProcessor/    # будущие алгоритмы поиска дефектов
 ├── assets/                 # изображения крышек и логотип
 └── docs/                   # скриншоты
 ```

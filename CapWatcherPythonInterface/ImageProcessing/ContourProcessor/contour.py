@@ -10,6 +10,8 @@ from dataclasses import dataclass, field
 import cv2
 import numpy as np
 
+from .enums import CapType
+
 GREEN_THRESHOLD = 40
 
 
@@ -22,16 +24,12 @@ class CapRecipeParams:
     morph_size: int = 1
     saturation_color: int = 128
     contour_correction_color: float = 1.15
-    is_green: bool = False
-    is_colored: bool = False
-    is_yellow: bool = False
-    is_white: bool = False
+    cap_type: CapType = CapType.WHITE
 
     saturation_black_or_brown: int = 128
     median_filter: int = 3
     canny_threshold: int = 100
     contour_correction_black_or_brown: float = 1.15
-    is_black_or_brown: bool = False
 
 
 @dataclass
@@ -82,7 +80,9 @@ class CapContourUtils:
     ) -> CapContourResult | None:
         if image is None or image.size == 0:
             return None
-        if self.params.is_black_or_brown:
+        if self.params.cap_type is CapType.NOT_SELECTED:
+            return None
+        if self.params.cap_type.is_black_or_brown:
             return self._get_black_or_brown_contour(image)
         return self._get_color_cap_contour(image)
 
@@ -92,13 +92,7 @@ class CapContourUtils:
     def _get_color_cap_contour(self, image: np.ndarray) -> CapContourResult:
         params = self.params
         sat = self.apply_saturation_step(image, params.saturation_color)
-        caps = self.apply_caps_color_step(
-            sat,
-            params.caps_color,
-            params.is_colored,
-            params.is_yellow,
-            params.is_green,
-        )
+        caps = self.apply_caps_color_step(sat, params.caps_color, params.cap_type)
         channels = self.apply_window_step(caps, params.window)
         self.apply_morphology_step(channels, self._element1, self._element2)
         contour = self.get_max_contour(channels[2])
@@ -123,16 +117,12 @@ class CapContourUtils:
         self,
         input_img: np.ndarray,
         caps_color: int,
-        is_colored: bool,
-        is_yellow: bool,
-        is_green: bool,
+        cap_type: CapType,
     ) -> np.ndarray:
         result = input_img.copy()
         if result.ndim != 3 or result.shape[2] != 3:
             raise ValueError("Ожидается 3-канальное 8-битное изображение.")
-        self.nonlinear_background_decolorization(
-            result, caps_color, is_colored, is_yellow, is_green
-        )
+        self.nonlinear_background_decolorization(result, caps_color, cap_type)
         return result
 
     def apply_window_step(self, input_img: np.ndarray, window: int) -> list[np.ndarray]:
@@ -169,12 +159,10 @@ class CapContourUtils:
     def nonlinear_background_decolorization(
         img: np.ndarray,
         n_white: int,
-        is_colored: bool,
-        is_yellow_cap: bool,
-        is_green_color: bool,
+        cap_type: CapType,
     ) -> None:
         divisor = max(1, int(n_white))
-        if not is_green_color:
+        if not cap_type.is_green:
             scaled = (img.astype(np.uint16) * 255) // divisor
             img[:] = np.clip(scaled, 0, 255).astype(np.uint8)
         else:
@@ -185,16 +173,16 @@ class CapContourUtils:
                 green - ((blue + red) >> 1)
             ).clip(0, 255).astype(np.uint8)
 
-        if not is_colored:
+        if not cap_type.is_colored:
             return
 
         blue = img[:, :, 0].astype(np.int16)
         green = img[:, :, 1].astype(np.int16)
         red = img[:, :, 2].astype(np.int16)
 
-        if is_green_color:
+        if cap_type.is_green:
             img[:, :, 0] = np.where(green < GREEN_THRESHOLD, 0, 255).astype(np.uint8)
-        elif is_yellow_cap:
+        elif cap_type.is_yellow:
             img[:, :, 0] = ((3 * red + green) >> 2).clip(0, 255).astype(np.uint8)
         else:
             img[:, :, 0] = np.abs(

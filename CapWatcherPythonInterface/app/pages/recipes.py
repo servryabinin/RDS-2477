@@ -17,8 +17,17 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ImageProcessing.ContourProcessor import (
+    CAP_CONTRAST_OPTIONS,
+    CAP_TYPE_OPTIONS,
+    CapContrast,
+    CapContourUtils,
+    CapRecipeParams,
+    CapType,
+    resolve_cap_type,
+)
+
 from ..assets import ASSETS_DIR, AspectImage, load_pixmap, pixmap_from_array
-from ..contour import CapContourUtils, CapRecipeParams
 from ..theme import em
 from ..widgets import (
     PageTopBar,
@@ -124,15 +133,9 @@ class RecipesPage(QWidget):
         type_column.setSpacing(em(0.2))
         type_column.addWidget(caption("Тип крышки"))
         self.cap_type_combo = QComboBox()
-        self.cap_type_combo.addItems(
-            [
-                "Не выбрано",
-                "Черная/цветная",
-                "Бесцветная (белая, серая и т.д.)",
-                "Цветная",
-            ]
-        )
-        self.cap_type_combo.currentTextChanged.connect(self._sync_cap_type)
+        for cap_type in CAP_TYPE_OPTIONS:
+            self.cap_type_combo.addItem(cap_type.label, cap_type)
+        self.cap_type_combo.currentIndexChanged.connect(self._sync_cap_type)
         type_column.addWidget(self.cap_type_combo)
         row.addLayout(type_column, 1)
 
@@ -140,14 +143,9 @@ class RecipesPage(QWidget):
         contrast_column.setSpacing(em(0.2))
         contrast_column.addWidget(caption("Контрастность"))
         self.cap_contrast_combo = QComboBox()
-        self.cap_contrast_combo.addItems(
-            [
-                "Не указана",
-                "Слабоконтрастная (желтая, оранжевая и т.д.)",
-                "Сильноконтрастная (зеленая, синяя и т.д.)",
-            ]
-        )
-        self.cap_contrast_combo.currentTextChanged.connect(self._sync_cap_type)
+        for contrast in CAP_CONTRAST_OPTIONS:
+            self.cap_contrast_combo.addItem(contrast.label, contrast)
+        self.cap_contrast_combo.currentIndexChanged.connect(self._sync_cap_type)
         contrast_column.addWidget(self.cap_contrast_combo)
         row.addLayout(contrast_column, 1)
 
@@ -155,9 +153,9 @@ class RecipesPage(QWidget):
         self._sync_cap_type()
         return panel
 
-    def _sync_cap_type(self, _value: str | None = None) -> None:
-        cap_type = self.cap_type_combo.currentText()
-        contrast_enabled = cap_type == "Цветная"
+    def _sync_cap_type(self, _value: int | None = None) -> None:
+        cap_type = self._current_cap_type()
+        contrast_enabled = cap_type is CapType.COLORED
         self.cap_contrast_combo.setEnabled(contrast_enabled)
         self.cap_contrast_combo.setToolTip(
             ""
@@ -170,16 +168,21 @@ class RecipesPage(QWidget):
             self.cap_contrast_combo.blockSignals(False)
 
         if hasattr(self, "recipe_tabs"):
-            if cap_type == "Черная/цветная":
+            if cap_type is CapType.BLACK_OR_BROWN:
                 self.recipe_tabs.setCurrentIndex(1)
-            elif cap_type in (
-                "Бесцветная (белая, серая и т.д.)",
-                "Цветная",
-            ):
+            elif cap_type in (CapType.WHITE, CapType.COLORED):
                 self.recipe_tabs.setCurrentIndex(0)
 
         if self._ready:
             self.recompute_all()
+
+    def _current_cap_type(self) -> CapType:
+        value = self.cap_type_combo.currentData()
+        return value if isinstance(value, CapType) else CapType.NOT_SELECTED
+
+    def _current_contrast(self) -> CapContrast:
+        value = self.cap_contrast_combo.currentData()
+        return value if isinstance(value, CapContrast) else CapContrast.NOT_SPECIFIED
 
     # ------------------------------------------------------------------
     # Центральная колонка
@@ -354,29 +357,24 @@ class RecipesPage(QWidget):
         if self._ready:
             self.recompute_all()
 
-    def _collect_params(self, type_index: int) -> CapRecipeParams:
-        is_black_or_brown = type_index == 1
-        is_white = type_index == 2
-        is_colored = type_index == 3
-        contrast_index = self.cap_contrast_combo.currentIndex() if is_colored else 0
-
+    def _collect_params(self) -> CapRecipeParams:
+        cap_type = resolve_cap_type(
+            self._current_cap_type(),
+            self._current_contrast(),
+        )
         return CapRecipeParams(
             caps_color=int(self.color_caps_color.value()),
             window=int(self.color_window.currentText()),
             morph_size=int(self.color_morph.currentText()),
             saturation_color=int(self.color_saturation.value()),
             contour_correction_color=float(self.color_contour_correction.value()),
-            is_green=is_colored and contrast_index == 2,
-            is_colored=is_colored,
-            is_yellow=is_colored and contrast_index == 1,
-            is_white=is_white,
+            cap_type=cap_type,
             saturation_black_or_brown=int(self.black_saturation.value()),
             median_filter=int(self.black_median.currentText()),
             canny_threshold=int(self.black_canny.value()),
             contour_correction_black_or_brown=float(
                 self.black_contour_correction.value()
             ),
-            is_black_or_brown=is_black_or_brown,
         )
 
     def recompute_all(self) -> None:
@@ -388,33 +386,35 @@ class RecipesPage(QWidget):
         self.color_stage_cards["original"].image.setSourcePixmap(source_pixmap)
         self.black_stage_cards["original"].image.setSourcePixmap(source_pixmap)
 
-        type_index = self.cap_type_combo.currentIndex()
-        if type_index == 0:
+        cap_type = self._current_cap_type()
+        if cap_type is CapType.NOT_SELECTED:
             self._clear_stages(self.color_stage_cards)
             self._clear_stages(self.black_stage_cards)
             self.result_image.clear_image()
             self._set_status("Готов")
             return
 
-        self._clear_inactive_stages(type_index)
-        params = self._collect_params(type_index)
+        self._clear_inactive_stages(cap_type)
+        params = self._collect_params()
 
         try:
             result = CapContourUtils(params).get_cap_contour(self.source_bgr)
         except Exception as exc:  # noqa: BLE001 (ошибку показываем в статусе)
-            self._clear_active_stages(type_index)
+            self._clear_active_stages(cap_type)
             self.result_image.clear_image()
             self._set_status(f"Ошибка обработки: {exc}")
             return
 
         if result is None:
-            self._clear_active_stages(type_index)
+            self._clear_active_stages(cap_type)
             self.result_image.clear_image()
             self._set_status("Контур не найден")
             return
 
         cards = (
-            self.black_stage_cards if params.is_black_or_brown else self.color_stage_cards
+            self.black_stage_cards
+            if params.cap_type.is_black_or_brown
+            else self.color_stage_cards
         )
         for key, image in result.stages.items():
             card = cards.get(key)
@@ -431,15 +431,19 @@ class RecipesPage(QWidget):
             if key != "original":
                 card.image.clear_image()
 
-    def _clear_active_stages(self, type_index: int) -> None:
+    def _clear_active_stages(self, cap_type: CapType) -> None:
         cards = (
-            self.black_stage_cards if type_index == 1 else self.color_stage_cards
+            self.black_stage_cards
+            if cap_type is CapType.BLACK_OR_BROWN
+            else self.color_stage_cards
         )
         self._clear_stages(cards)
 
-    def _clear_inactive_stages(self, type_index: int) -> None:
+    def _clear_inactive_stages(self, cap_type: CapType) -> None:
         cards = (
-            self.color_stage_cards if type_index == 1 else self.black_stage_cards
+            self.color_stage_cards
+            if cap_type is CapType.BLACK_OR_BROWN
+            else self.black_stage_cards
         )
         self._clear_stages(cards)
 
