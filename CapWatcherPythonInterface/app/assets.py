@@ -3,8 +3,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import numpy as np
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QPixmap
+from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import QLabel, QSizePolicy
 
 ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
@@ -16,6 +17,40 @@ def load_pixmap(name: str) -> QPixmap:
     if not path.exists():
         return QPixmap()
     return QPixmap(str(path))
+
+
+def pixmap_from_array(image: np.ndarray | None) -> QPixmap:
+    """Преобразует изображение OpenCV (BGR/BGRA или gray) в QPixmap."""
+    if image is None or image.size == 0:
+        return QPixmap()
+
+    array = np.ascontiguousarray(image)
+    if array.dtype != np.uint8:
+        array = array.astype(np.uint8)
+
+    if array.ndim == 2:
+        height, width = array.shape
+        qimage = QImage(
+            array.data,
+            width,
+            height,
+            width,
+            QImage.Format.Format_Grayscale8,
+        )
+    elif array.ndim == 3 and array.shape[2] in (3, 4):
+        height, width = array.shape[:2]
+        rgb = np.ascontiguousarray(array[:, :, :3][:, :, ::-1])
+        qimage = QImage(
+            rgb.data,
+            width,
+            height,
+            3 * width,
+            QImage.Format.Format_RGB888,
+        )
+    else:
+        raise ValueError(f"Неподдерживаемый формат изображения: {array.shape}")
+
+    return QPixmap.fromImage(qimage.copy())
 
 
 class AspectImage(QLabel):
