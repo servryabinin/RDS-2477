@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QGroupBox,
     QHBoxLayout,
+    QHeaderView,
     QLabel,
     QLayout,
     QLineEdit,
@@ -25,13 +26,12 @@ from PySide6.QtWidgets import (
     QStyle,
     QTableWidget,
     QTableWidgetItem,
-    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
 
 from .assets import AspectImage, load_pixmap
-from .theme import MUTED, OK_COLOR, em
+from .theme import ACCENT, MUTED, OK_COLOR, em
 
 
 # ---------------------------------------------------------------------------
@@ -263,43 +263,27 @@ class HeaderBar(QFrame):
         layout.setContentsMargins(em(1.15), em(0.55), em(1.15), em(0.55))
         layout.setSpacing(em(1.0))
 
-        left = QVBoxLayout()
-        left.setSpacing(em(0.1))
         title = QLabel("CapWatcher")
         title.setObjectName("AppTitle")
-        subtitle = QLabel("Система детекции дефектов крышек — 6 камер")
-        subtitle.setObjectName("AppSubtitle")
-        left.addWidget(title)
-        left.addWidget(subtitle)
-        layout.addLayout(left)
+        layout.addWidget(title)
         layout.addStretch(1)
 
-        right = QVBoxLayout()
-        right.setSpacing(em(0.15))
+        profile = QFrame()
+        profile.setObjectName("ProfileBox")
+        profile_layout = QVBoxLayout(profile)
+        profile_layout.setContentsMargins(em(0.6), em(0.3), em(0.6), em(0.35))
+        profile_layout.setSpacing(em(0.2))
 
-        status_row = QHBoxLayout()
-        status_row.setSpacing(em(0.45))
-        status_row.addStretch(1)
-        self.streams_label = QLabel("Потоки: 0/6 активно")
-        self.streams_label.setObjectName("HeaderPill")
-        self.module_label = QLabel("Модуль: не подключён")
-        self.module_label.setObjectName("HeaderPill")
-        status_row.addWidget(self.streams_label)
-        status_row.addWidget(self.module_label)
-        right.addLayout(status_row)
-
-        action_row = QHBoxLayout()
-        action_row.setSpacing(em(0.6))
-        action_row.addStretch(1)
         self.operator_label = QLabel("Технолог - 300 секунд")
         self.operator_label.setObjectName("HeaderText")
-        self.exit_button = QPushButton("Выход")
-        self.exit_button.setObjectName("HeaderButton")
-        action_row.addWidget(self.operator_label)
-        action_row.addWidget(self.exit_button)
-        right.addLayout(action_row)
+        self.operator_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        profile_layout.addWidget(self.operator_label)
 
-        layout.addLayout(right)
+        self.profile_button = QPushButton("Сменить профиль")
+        self.profile_button.setObjectName("HeaderButton")
+        profile_layout.addWidget(self.profile_button)
+
+        layout.addWidget(profile)
 
         logo = QLabel()
         logo.setObjectName("Logo")
@@ -307,16 +291,6 @@ class HeaderBar(QFrame):
         if not pixmap.isNull():
             logo.setPixmap(pixmap.scaledToHeight(em(2.6), Qt.TransformationMode.SmoothTransformation))
         layout.addWidget(logo)
-
-    def set_streams(self, active: int, total: int = 6) -> None:
-        self.streams_label.setText(f"Потоки: {active}/{total} активно")
-        self.streams_label.setObjectName("HeaderPillActive" if active else "HeaderPill")
-        restyle(self.streams_label)
-
-    def set_module_connected(self, connected: bool) -> None:
-        self.module_label.setText("Модуль: подключён" if connected else "Модуль: не подключён")
-        self.module_label.setObjectName("HeaderPillOn" if connected else "HeaderPill")
-        restyle(self.module_label)
 
 
 # ---------------------------------------------------------------------------
@@ -367,6 +341,8 @@ class CameraTile(QFrame):
 
     def set_stream(self, enabled: bool) -> None:
         self._stream = enabled
+        if not enabled and self._analysis:
+            self.set_analysis(False)
         self.stream_button.setText("Поток: вкл" if enabled else "Поток: выкл")
         self.stream_button.setObjectName("TileButtonOn" if enabled else "TileButton")
         restyle(self.stream_button)
@@ -535,37 +511,72 @@ class CameraSettingsCard(QFrame):
 # Таблица статусов подключений
 # ---------------------------------------------------------------------------
 class StatusTable(QTableWidget):
-    def __init__(self, rows: list[tuple[str, str]], parent=None) -> None:
-        super().__init__(len(rows), 2, parent)
+    """Оборудование, состояние подключения и текущий режим работы."""
+
+    def __init__(
+        self,
+        rows: list[tuple[str, str, str]],
+        parent=None,
+    ) -> None:
+        super().__init__(len(rows), 3, parent)
+        self.setHorizontalHeaderLabels(
+            ["Оборудование", "Статус подключения", "Состояние"]
+        )
+        self.setObjectName("StatusTable")
         self.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setAlternatingRowColors(True)
         self.setShowGrid(False)
-        self.verticalHeader().setVisible(False)
-        self.verticalHeader().setDefaultSectionSize(em(1.7))
-        self.horizontalHeader().setVisible(False)
-        self.horizontalHeader().setSectionResizeMode(0, self.horizontalHeader().ResizeMode.Stretch)
-        self.horizontalHeader().setSectionResizeMode(1, self.horizontalHeader().ResizeMode.ResizeToContents)
-        for index, (name, status) in enumerate(rows):
-            name_item = QTableWidgetItem(name)
-            status_item = QTableWidgetItem(status)
-            status_item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-            status_item.setForeground(QColor(self._status_color(status)))
-            self.setItem(index, 0, name_item)
-            self.setItem(index, 1, status_item)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self.setMinimumHeight(0)
+
+        header = self.horizontalHeader()
+        for column in range(3):
+            header.setSectionResizeMode(column, QHeaderView.ResizeMode.Stretch)
+        header.setHighlightSections(False)
+
+        vertical = self.verticalHeader()
+        vertical.setVisible(False)
+        vertical.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        vertical.setMinimumSectionSize(em(0.8))
+        vertical.setDefaultSectionSize(em(1.4))
+
+        for index, (name, connection, state) in enumerate(rows):
+            self.setItem(index, 0, QTableWidgetItem(name))
+            self.setItem(index, 1, self._make_item(connection, self._connection_color(connection)))
+            self.setItem(index, 2, self._make_item(state, self._state_color(state)))
 
     @staticmethod
-    def _status_color(status: str) -> str:
+    def _make_item(text: str, color: str) -> QTableWidgetItem:
+        item = QTableWidgetItem(text)
+        item.setTextAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        item.setForeground(QColor(color))
+        return item
+
+    @staticmethod
+    def _connection_color(status: str) -> str:
         inactive = status.startswith("Отключ") or status.startswith("Не подключ")
         return MUTED if inactive else OK_COLOR
 
-    def set_row_status(self, row: int, status: str) -> None:
-        item = self.item(row, 1)
-        if item is None:
+    @staticmethod
+    def _state_color(state: str) -> str:
+        if state == "Анализ":
+            return ACCENT
+        if state.startswith("Поток включ"):
+            return OK_COLOR
+        return MUTED
+
+    def set_row(self, row: int, connection: str, state: str) -> None:
+        connection_item = self.item(row, 1)
+        state_item = self.item(row, 2)
+        if connection_item is None or state_item is None:
             return
-        item.setText(status)
-        item.setForeground(QColor(self._status_color(status)))
+        connection_item.setText(connection)
+        connection_item.setForeground(QColor(self._connection_color(connection)))
+        state_item.setText(state)
+        state_item.setForeground(QColor(self._state_color(state)))
 
 
 # ---------------------------------------------------------------------------
@@ -577,24 +588,78 @@ DEFECTS = ["Овальность", "Вкрапления", "Непрокрас",
 class DefectTable(QTableWidget):
     def __init__(self, parent=None) -> None:
         super().__init__(len(DEFECTS), 4, parent)
-        self.setHorizontalHeaderLabels(["Название дефекта", "Количество", "Время", "Процент, %"])
+        self.setHorizontalHeaderLabels(["Дефект", "Кол-во", "Время", "Процент, %"])
+        self.setObjectName("ResultsTable")
         self.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setAlternatingRowColors(True)
         self.setShowGrid(False)
-        self.verticalHeader().setVisible(False)
-        self.verticalHeader().setDefaultSectionSize(em(1.7))
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self.setMinimumHeight(0)
+
         header = self.horizontalHeader()
-        header.setSectionResizeMode(0, header.ResizeMode.Stretch)
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         for column in range(1, 4):
-            header.setSectionResizeMode(column, header.ResizeMode.ResizeToContents)
+            header.setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
+        header.setHighlightSections(False)
+
+        vertical = self.verticalHeader()
+        vertical.setVisible(False)
+        vertical.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        vertical.setMinimumSectionSize(em(0.8))
+        vertical.setDefaultSectionSize(em(1.4))
+
         for row, defect in enumerate(DEFECTS):
             self.setItem(row, 0, QTableWidgetItem(defect))
             for column in range(1, 4):
                 item = QTableWidgetItem("0")
                 item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
                 self.setItem(row, column, item)
+
+
+class GeneralResultsTable(QTableWidget):
+    """Сводные показатели инспекции в виде таблицы."""
+
+    ROWS = [
+        ("Общее кол-во крышек", "0"),
+        ("Кол-во ОК", "0"),
+        ("Кол-во NG", "0"),
+        ("Процент ОК, %", "0"),
+        ("Процент NG, %", "0"),
+        ("Общее время", ""),
+    ]
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(len(self.ROWS), 2, parent)
+        self.setHorizontalHeaderLabels(["Показатель", "Значение"])
+        self.setObjectName("ResultsTable")
+        self.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setAlternatingRowColors(True)
+        self.setShowGrid(False)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self.setMinimumHeight(0)
+
+        header = self.horizontalHeader()
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        header.setHighlightSections(False)
+
+        vertical = self.verticalHeader()
+        vertical.setVisible(False)
+        vertical.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        vertical.setMinimumSectionSize(em(0.8))
+        vertical.setDefaultSectionSize(em(1.4))
+
+        for row, (name, value) in enumerate(self.ROWS):
+            self.setItem(row, 0, QTableWidgetItem(name))
+            item = QTableWidgetItem(value)
+            item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.setItem(row, 1, item)
 
 
 # ---------------------------------------------------------------------------
@@ -605,40 +670,10 @@ class ResultsView(QWidget):
         super().__init__(parent)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(em(0.2), em(0.2), em(0.2), em(0.2))
-        layout.setSpacing(em(0.8))
+        layout.setSpacing(em(0.6))
 
-        left = QVBoxLayout()
-        left.setSpacing(em(0.3))
-        left.addWidget(caption(f"Общие результаты — {scope}"))
-
-        form = QGridLayout()
-        form.setHorizontalSpacing(em(0.4))
-        form.setVerticalSpacing(em(0.25))
-        form.setColumnStretch(1, 1)
-        rows = [
-            ("Общее кол-во крышек:", "0"),
-            ("Кол-во ОК:", "0"),
-            ("Кол-во NG:", "0"),
-            ("Процент ОК, %:", "0"),
-            ("Процент NG, %:", "0"),
-            ("Общее время:", ""),
-        ]
-        for index, (label_text, value) in enumerate(rows):
-            form.addWidget(QLabel(label_text), index, 0)
-            field = QLineEdit(value)
-            field.setReadOnly(True)
-            field.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            form.addWidget(field, index, 1)
-        left.addLayout(form)
-        left.addStretch(1)
-
-        right = QVBoxLayout()
-        right.setSpacing(em(0.3))
-        right.addWidget(caption(f"Результаты по дефектам — {scope}"))
-        right.addWidget(DefectTable(), 1)
-
-        layout.addLayout(left, 45)
-        layout.addLayout(right, 55)
+        layout.addWidget(GeneralResultsTable(), 1)
+        layout.addWidget(DefectTable(), 1)
 
 
 # ---------------------------------------------------------------------------
@@ -652,50 +687,105 @@ class AssignmentsPanel(QWidget):
 
     def __init__(self, cameras: list[str], parent=None) -> None:
         super().__init__(parent)
+        self._streams_on = False
+        self._analysis_on = False
+
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(em(0.35))
 
-        buttons = QGridLayout()
+        buttons = QHBoxLayout()
         buttons.setSpacing(em(0.3))
-        start_button = button("▶ Запустить все потоки")
-        stop_button = button("■ Остановить все потоки", "muted")
-        analysis_on = button("▶ Включить анализ у всех")
-        analysis_off = button("■ Выключить анализ у всех", "muted")
-        buttons.addWidget(start_button, 0, 0)
-        buttons.addWidget(stop_button, 0, 1)
-        buttons.addWidget(analysis_on, 1, 0)
-        buttons.addWidget(analysis_off, 1, 1)
+        self.stream_button = button("Запустить все потоки")
+        self.analysis_button = button("Включить анализ у всех")
+        buttons.addWidget(self.stream_button, 1)
+        buttons.addWidget(self.analysis_button, 1)
         layout.addLayout(buttons)
 
-        start_button.clicked.connect(self.startAll.emit)
-        stop_button.clicked.connect(self.stopAll.emit)
-        analysis_on.clicked.connect(self.analysisAllOn.emit)
-        analysis_off.clicked.connect(self.analysisAllOff.emit)
+        self.stream_button.clicked.connect(self._toggle_streams)
+        self.analysis_button.clicked.connect(self._toggle_analysis)
 
-        tabs = QTabWidget()
-        tabs.setObjectName("DenseTabs")
-        tabs.setDocumentMode(True)
-        tabs.setUsesScrollButtons(True)
-        tabs.setElideMode(Qt.TextElideMode.ElideNone)
-        for camera in cameras:
-            page = QWidget()
-            grid = QGridLayout(page)
-            grid.setContentsMargins(em(0.3), em(0.3), em(0.3), em(0.3))
-            grid.setHorizontalSpacing(em(0.4))
-            grid.setVerticalSpacing(em(0.2))
-            for column, (title, options) in enumerate(
-                (
-                    ("Рецепт", ["settings_1", "settings_2", "settings_3"]),
-                    ("Настройки", ["settings_1", "settings_2", "settings_3", "settings_4", "settings_5"]),
-                    ("Что выводить", ["Все", "Только OK", "Только NG"]),
+        table = QTableWidget(len(cameras), 3)
+        table.setObjectName("AssignmentsTable")
+        table.setHorizontalHeaderLabels(["Рецепт", "Настройки", "Что выводить"])
+        table.setVerticalHeaderLabels(cameras)
+        table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        table.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
+        table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        table.setAlternatingRowColors(True)
+        table.setShowGrid(False)
+        table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        table.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        table.setMinimumHeight(0)
+
+        header = table.horizontalHeader()
+        for column in range(3):
+            header.setSectionResizeMode(column, QHeaderView.ResizeMode.Stretch)
+        header.setHighlightSections(False)
+
+        vertical = table.verticalHeader()
+        vertical.setVisible(True)
+        vertical.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        vertical.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        vertical.setMinimumWidth(em(7.2))
+        vertical.setMaximumWidth(em(8.2))
+        vertical.setMinimumSectionSize(em(1.4))
+        vertical.setDefaultSectionSize(em(1.8))
+
+        for row in range(len(cameras)):
+            table.setCellWidget(
+                row, 0, self._combo_cell(["settings_1", "settings_2", "settings_3"])
+            )
+            table.setCellWidget(
+                row, 1, self._combo_cell(
+                    ["settings_1", "settings_2", "settings_3", "settings_4", "settings_5"]
                 )
-            ):
-                grid.addWidget(caption(title), 0, column)
-                grid.addWidget(combo(options), 1, column)
-                grid.setColumnStretch(column, 1)
-            tabs.addTab(page, camera)
-        layout.addWidget(tabs, 1)
+            )
+            table.setCellWidget(
+                row, 2, self._combo_cell(["Все", "Только OK", "Только NG"])
+            )
+
+        layout.addWidget(table, 1)
+
+    @staticmethod
+    def _combo_cell(options: list[str]) -> QWidget:
+        holder = QWidget()
+        holder.setObjectName("TableCell")
+        cell = QHBoxLayout(holder)
+        cell.setContentsMargins(em(0.3), em(0.1), em(0.3), em(0.1))
+        cell.setSpacing(0)
+        box = combo(options)
+        box.setMaximumHeight(em(1.8))
+        cell.addWidget(box)
+        return holder
+
+    def _toggle_streams(self) -> None:
+        if self._streams_on:
+            self.stopAll.emit()
+        else:
+            self.startAll.emit()
+
+    def _toggle_analysis(self) -> None:
+        if self._analysis_on:
+            self.analysisAllOff.emit()
+        else:
+            self.analysisAllOn.emit()
+
+    def set_streams_state(self, all_on: bool) -> None:
+        self._streams_on = all_on
+        self.stream_button.setText(
+            "Остановить все потоки" if all_on else "Запустить все потоки"
+        )
+        self.stream_button.setObjectName("MutedButton" if all_on else "")
+        restyle(self.stream_button)
+
+    def set_analysis_state(self, all_on: bool) -> None:
+        self._analysis_on = all_on
+        self.analysis_button.setText(
+            "Выключить анализ у всех" if all_on else "Включить анализ у всех"
+        )
+        self.analysis_button.setObjectName("MutedButton" if all_on else "")
+        restyle(self.analysis_button)
 
 
 # ---------------------------------------------------------------------------

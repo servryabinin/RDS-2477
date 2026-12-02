@@ -39,8 +39,10 @@ CAMERA_IMAGES = [
     "front.jpg",
 ]
 
-STATUS_ROWS = [(camera, "Отключена") for camera in CAMERAS] + [
-    ("Модуль отбраковки (ПР-205)", "Не подключён"),
+STATUS_ROWS = [
+    (camera, "Отключена", "Поток выключен") for camera in CAMERAS
+] + [
+    ("Модуль отбраковки (ПР-205)", "Не подключён", "—"),
 ]
 
 
@@ -71,10 +73,12 @@ class HomePage(QWidget):
             tile = CameraTile(camera, image_name)
             tile.streamChanged.connect(self._emit_streams)
             tile.streamChanged.connect(
-                lambda enabled, row=index: self.status_table.set_row_status(
-                    row, "Активна" if enabled else "Отключена"
-                )
+                lambda _enabled, row=index: self._update_camera_status(row)
             )
+            tile.analysisChanged.connect(
+                lambda _enabled, row=index: self._update_camera_status(row)
+            )
+            tile.analysisChanged.connect(lambda _enabled: self._sync_controls())
             camera_grid.addWidget(tile, index // 2, index % 2)
             self.tiles.append(tile)
 
@@ -94,8 +98,8 @@ class HomePage(QWidget):
 
         status_panel = SectionPanel("Статусы оборудования")
         self.status_table = StatusTable(STATUS_ROWS)
-        status_panel.body.addWidget(self.status_table)
-        right_layout.addWidget(status_panel, 33)
+        status_panel.body.addWidget(self.status_table, 1)
+        right_layout.addWidget(status_panel, 32)
 
         results_panel = SectionPanel("Результаты инспекции")
         self.results_tabs = QTabWidget()
@@ -105,8 +109,8 @@ class HomePage(QWidget):
         self.results_tabs.addTab(ResultsView("по всем камерам"), "Общие")
         for camera in CAMERAS:
             self.results_tabs.addTab(ResultsView(camera), camera)
-        results_panel.body.addWidget(self.results_tabs)
-        right_layout.addWidget(results_panel, 37)
+        results_panel.body.addWidget(self.results_tabs, 1)
+        right_layout.addWidget(results_panel, 33)
 
         bottom = QWidget()
         bottom_layout = QHBoxLayout(bottom)
@@ -118,18 +122,18 @@ class HomePage(QWidget):
         self.log.setObjectName("Log")
         self.log.setReadOnly(True)
         self.log.setPlaceholderText("События системы появятся здесь…")
-        log_panel.body.addWidget(self.log)
+        log_panel.body.addWidget(self.log, 1)
         bottom_layout.addWidget(log_panel, 1)
 
         assignments_panel = SectionPanel("Управление инспекцией")
         self.assignments = AssignmentsPanel(CAMERAS)
-        assignments_panel.body.addWidget(self.assignments)
-        bottom_layout.addWidget(assignments_panel, 1)
+        assignments_panel.body.addWidget(self.assignments, 1)
+        bottom_layout.addWidget(assignments_panel, 3)
 
-        right_layout.addWidget(bottom, 30)
+        right_layout.addWidget(bottom, 35)
 
-        layout.addWidget(images_panel, 52)
-        layout.addWidget(right, 48)
+        layout.addWidget(images_panel, 45)
+        layout.addWidget(right, 55)
 
         # Глобальные кнопки управляют всеми камерами.
         self.assignments.startAll.connect(self.start_all_streams)
@@ -142,14 +146,38 @@ class HomePage(QWidget):
     # ------------------------------------------------------------------
     def _emit_streams(self, _enabled: bool) -> None:
         self.streamsChanged.emit(self.active_streams())
+        self._sync_controls()
+
+    def _sync_controls(self) -> None:
+        self.assignments.set_streams_state(
+            all(tile.is_streaming() for tile in self.tiles)
+        )
+        self.assignments.set_analysis_state(
+            all(tile.is_analysis_on() for tile in self.tiles)
+        )
+
+    def _update_camera_status(self, row: int) -> None:
+        tile = self.tiles[row]
+        if tile.is_analysis_on():
+            state = "Анализ"
+        elif tile.is_streaming():
+            state = "Поток включён"
+        else:
+            state = "Поток выключен"
+        self.status_table.set_row(
+            row,
+            "Включена" if tile.is_streaming() else "Отключена",
+            state,
+        )
 
     def active_streams(self) -> int:
         return sum(1 for tile in self.tiles if tile.is_streaming())
 
     def set_module_connected(self, connected: bool) -> None:
-        self.status_table.set_row_status(
+        self.status_table.set_row(
             len(CAMERAS),
             "Подключён" if connected else "Не подключён",
+            "—",
         )
 
     def start_all_streams(self) -> None:

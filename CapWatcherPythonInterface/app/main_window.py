@@ -51,10 +51,7 @@ class MainWindow(QMainWindow):
 
         self.setCentralWidget(central)
 
-        self.home.streamsChanged.connect(self.header.set_streams)
-        self.settings.moduleConnected.connect(self.header.set_module_connected)
         self.settings.moduleConnected.connect(self.home.set_module_connected)
-        self.header.exit_button.clicked.connect(self.close)
 
         # Размер окна — доля доступного экрана, а не абсолютные пиксели.
         screen = QGuiApplication.primaryScreen()

@@ -72,41 +72,15 @@ QLabel#AppTitle {{
     font-weight: 800;
     background: transparent;
 }}
-QLabel#AppSubtitle {{
-    color: {MUTED};
-    font-size: 8.5pt;
-    background: transparent;
-}}
 QLabel#HeaderText {{
     color: {TEXT_SECONDARY};
     font-size: 8.5pt;
     background: transparent;
 }}
-QLabel#HeaderPill {{
+QFrame#ProfileBox {{
     background: {SURFACE_ALT};
     border: 1px solid {BORDER};
-    border-radius: 9px;
-    padding: 3px 10px;
-    color: {TEXT_SECONDARY};
-    font-size: 8.5pt;
-}}
-QLabel#HeaderPillActive {{
-    background: {ACCENT_SOFT};
-    border: 1px solid #B8CCFF;
-    border-radius: 9px;
-    padding: 3px 10px;
-    color: {ACCENT};
-    font-size: 8.5pt;
-    font-weight: 600;
-}}
-QLabel#HeaderPillOn {{
-    background: #EAF7EF;
-    border: 1px solid #BBE5C8;
-    border-radius: 9px;
-    padding: 3px 10px;
-    color: #15803D;
-    font-size: 8.5pt;
-    font-weight: 600;
+    border-radius: 10px;
 }}
 QLabel#Logo {{ background: transparent; }}
 QPushButton#HeaderButton {{
@@ -443,6 +417,22 @@ QHeaderView::section {{
 QTableCornerButton::section {{
     background: {SURFACE_ALT};
     border: none;
+}}
+QWidget#TableCell {{ background: transparent; }}
+QTableWidget#StatusTable, QTableWidget#ResultsTable {{
+    font-size: 8pt;
+}}
+QTableWidget#StatusTable::item, QTableWidget#ResultsTable::item {{
+    padding: 1px 6px;
+}}
+QTableWidget#StatusTable QHeaderView::section,
+QTableWidget#ResultsTable QHeaderView::section {{
+    padding: 3px 6px;
+    font-size: 8pt;
+}}
+QTableWidget#AssignmentsTable QHeaderView::section {{
+    padding: 4px 4px;
+    font-size: 8pt;
 }}
 
 /* Группы ---------------------------------------------------------------- */
