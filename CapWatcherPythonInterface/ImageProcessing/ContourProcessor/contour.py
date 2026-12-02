@@ -94,6 +94,9 @@ class CapContourUtils:
         sat = self.apply_saturation_step(image, params.saturation_color)
         caps = self.apply_caps_color_step(sat, params.caps_color, params.cap_type)
         channels = self.apply_window_step(caps, params.window)
+        # Морфология меняет channels[1] на месте, поэтому для превью
+        # оконного фильтра сохраняем канал до этой операции.
+        window_img = channels[1].copy()
         self.apply_morphology_step(channels, self._element1, self._element2)
         contour = self.get_max_contour(channels[2])
         contour = self.correct_contour(contour, params.contour_correction_color)
@@ -107,7 +110,7 @@ class CapContourUtils:
             stages={
                 "saturation": sat,
                 "caps_color": caps,
-                "window": channels[1],
+                "window": window_img,
                 "morphology": channels[2],
                 "contour": result_img,
             },
