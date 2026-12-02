@@ -287,6 +287,14 @@ QLineEdit:read-only, QLineEdit[readOnly="true"] {{
     background: {SURFACE_ALT};
     color: {TEXT_SECONDARY};
 }}
+QComboBox:disabled, QLineEdit:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled {{
+    background: #ECEFF4;
+    color: #9AA5B5;
+    border: 1px dashed #C9D2DF;
+}}
+QComboBox:disabled::drop-down {{
+    background: transparent;
+}}
 
 QComboBox {{
     padding-right: 28px;

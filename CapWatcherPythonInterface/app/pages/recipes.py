@@ -1,8 +1,8 @@
 """Вкладка «Рецепты»: изображение, этапы обработки и финальный контур."""
 from __future__ import annotations
 
-from PySide6.QtCore import QSignalBlocker
 from PySide6.QtWidgets import (
+    QComboBox,
     QGridLayout,
     QHBoxLayout,
     QLabel,
@@ -15,13 +15,11 @@ from PySide6.QtWidgets import (
 from ..assets import AspectImage, load_pixmap
 from ..theme import em
 from ..widgets import (
-    FlowLayout,
     PageTopBar,
     SectionPanel,
     StageCard,
     button,
     caption,
-    checkbox,
     combo,
     dspin,
     muted,
@@ -101,98 +99,66 @@ class RecipesPage(QWidget):
 
     def _build_cap_type_panel(self) -> SectionPanel:
         panel = SectionPanel("Тип крышки")
-        flow = FlowLayout(margin=0, spacing=em(0.6))
-        self.cap_flags = {
-            "black_color": checkbox("Крышка черная/цветная"),
-            "neutral": checkbox("Крышка бесцветная (белая, серая и т.д.)"),
-            "color": checkbox("Крышка цветная"),
-            "low_contrast": checkbox(
-                "Крышка слабоконтрастная (желтая, оранжевая, и т.д.)"
-            ),
-            "high_contrast": checkbox(
-                "Крышка сильноконтрастная (зеленая, синяя и т.д.)"
-            ),
-        }
-        for key in (
-            "black_color",
-            "neutral",
-            "color",
-            "low_contrast",
-            "high_contrast",
-        ):
-            box = self.cap_flags[key]
-            box.toggled.connect(lambda checked, k=key: self._on_cap_flag_toggled(k, checked))
-            flow.addWidget(box)
-        panel.body.addLayout(flow)
-        self._sync_cap_flags()
+        row = QHBoxLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(em(0.8))
+
+        type_column = QVBoxLayout()
+        type_column.setSpacing(em(0.2))
+        type_column.addWidget(caption("Тип крышки"))
+        self.cap_type_combo = QComboBox()
+        self.cap_type_combo.addItems(
+            [
+                "Не выбрано",
+                "Черная/цветная",
+                "Бесцветная (белая, серая и т.д.)",
+                "Цветная",
+            ]
+        )
+        self.cap_type_combo.currentTextChanged.connect(self._sync_cap_type)
+        type_column.addWidget(self.cap_type_combo)
+        row.addLayout(type_column, 1)
+
+        contrast_column = QVBoxLayout()
+        contrast_column.setSpacing(em(0.2))
+        contrast_column.addWidget(caption("Контрастность"))
+        self.cap_contrast_combo = QComboBox()
+        self.cap_contrast_combo.addItems(
+            [
+                "Не указана",
+                "Слабоконтрастная (желтая, оранжевая и т.д.)",
+                "Сильноконтрастная (зеленая, синяя и т.д.)",
+            ]
+        )
+        self.cap_contrast_combo.currentTextChanged.connect(self._sync_cap_type)
+        contrast_column.addWidget(self.cap_contrast_combo)
+        row.addLayout(contrast_column, 1)
+
+        panel.body.addLayout(row)
+        self._sync_cap_type()
         return panel
 
-    def _on_cap_flag_toggled(self, key: str, checked: bool) -> None:
-        self._sync_cap_flags()
-        if not checked:
-            return
-        if key in ("black_color",):
+    def _sync_cap_type(self, _value: str | None = None) -> None:
+        cap_type = self.cap_type_combo.currentText()
+        contrast_enabled = cap_type == "Цветная"
+        self.cap_contrast_combo.setEnabled(contrast_enabled)
+        self.cap_contrast_combo.setToolTip(
+            ""
+            if contrast_enabled
+            else "Доступно только для типа «Цветная»"
+        )
+        if not contrast_enabled:
+            self.cap_contrast_combo.blockSignals(True)
+            self.cap_contrast_combo.setCurrentIndex(0)
+            self.cap_contrast_combo.blockSignals(False)
+
+        if cap_type == "Черная/цветная":
             self.recipe_tabs.setCurrentIndex(1)
-        elif key in ("neutral", "color", "low_contrast", "high_contrast"):
+        elif cap_type in (
+            "Бесцветная (белая, серая и т.д.)",
+            "Цветная",
+        ):
             self.recipe_tabs.setCurrentIndex(0)
-
-    def _sync_cap_flags(self) -> None:
-        black = self.cap_flags["black_color"].isChecked()
-        neutral = self.cap_flags["neutral"].isChecked()
-        color = self.cap_flags["color"].isChecked()
-        low = self.cap_flags["low_contrast"].isChecked()
-        high = self.cap_flags["high_contrast"].isChecked()
-
-        # Несовместимые/исключающие состояния приводим к согласованному виду.
-        if black:
-            for key in ("neutral", "color", "low_contrast", "high_contrast"):
-                self._set_flag(key, False)
-            neutral = color = low = high = False
-        if neutral:
-            for key in ("black_color", "color", "low_contrast", "high_contrast"):
-                self._set_flag(key, False)
-            black = color = low = high = False
-        if color and (low or high):
-            # Подфлаги контраста допустимы только при выбранной "Крышка цветная".
-            pass
-        if low:
-            self._set_flag("high_contrast", False)
-            high = False
-        if high:
-            self._set_flag("low_contrast", False)
-            low = False
-        if not color:
-            self._set_flag("low_contrast", False)
-            self._set_flag("high_contrast", False)
-            low = high = False
-
-        any_selected = black or neutral or color or low or high
-        self._set_enabled("black_color", not neutral and not color and not low and not high)
-        self._set_enabled("neutral", not black and not color and not low and not high)
-        self._set_enabled("color", not black and not neutral)
-        self._set_enabled("low_contrast", color and not high)
-        self._set_enabled("high_contrast", color and not low)
-
-        # Базовое состояние: только три верхнеуровневых флага.
-        if not any_selected:
-            self._set_enabled("black_color", True)
-            self._set_enabled("neutral", True)
-            self._set_enabled("color", True)
-            self._set_enabled("low_contrast", False)
-            self._set_enabled("high_contrast", False)
-
-    def _set_flag(self, key: str, checked: bool) -> None:
-        box = self.cap_flags[key]
-        if box.isChecked() == checked:
-            return
-        blocker = QSignalBlocker(box)
-        box.setChecked(checked)
-        del blocker
-
-    def _set_enabled(self, key: str, enabled: bool) -> None:
-        box = self.cap_flags[key]
-        if box.isEnabled() != enabled:
-            box.setEnabled(enabled)
 
     # ------------------------------------------------------------------
     # Центральная колонка
