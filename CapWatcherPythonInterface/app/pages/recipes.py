@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QSizePolicy,
     QTabWidget,
     QVBoxLayout,
     QWidget,
@@ -88,9 +89,20 @@ class RecipesPage(QWidget):
         content.setContentsMargins(0, 0, 0, 0)
         content.setSpacing(em(0.45))
 
-        content.addWidget(self._build_image_panel(), 25)
-        content.addWidget(self._build_params_panel(), 50)
-        content.addWidget(self._build_result_panel(), 25)
+        image_panel = self._build_image_panel()
+        params_panel = self._build_params_panel()
+        result_panel = self._build_result_panel()
+
+        # Боковые панели должны делить ширину поровну независимо от содержимого,
+        # а центральная — занимать всё оставшееся место.
+        for panel in (image_panel, result_panel):
+            panel.setSizePolicy(
+                QSizePolicy.Policy.Ignored,
+                QSizePolicy.Policy.Expanding,
+            )
+        content.addWidget(image_panel, 1)
+        content.addWidget(params_panel, 2)
+        content.addWidget(result_panel, 1)
 
         root.addLayout(content, 1)
 
