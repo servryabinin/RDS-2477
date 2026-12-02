@@ -1,0 +1,155 @@
+"""Вкладка «Главная»: изображения с камер, статусы и результаты инспекции."""
+from __future__ import annotations
+
+from PySide6.QtCore import Signal
+from PySide6.QtWidgets import (
+    QGridLayout,
+    QHBoxLayout,
+    QPlainTextEdit,
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,
+)
+
+from ..theme import em
+from ..widgets import (
+    AssignmentsPanel,
+    CameraTile,
+    ResultsView,
+    SectionPanel,
+    StatusTable,
+)
+
+CAMERAS = [
+    "Верхняя камера 1",
+    "Верхняя камера 2",
+    "Боковая камера 1",
+    "Боковая камера 2",
+    "Боковая камера 3",
+    "Боковая камера 4",
+]
+
+# Верхние камеры смотрят на крышку сверху, боковые — сбоку.
+CAMERA_IMAGES = [
+    "bottom.jpg",
+    "bottom.jpg",
+    "front.jpg",
+    "front.jpg",
+    "front.jpg",
+    "front.jpg",
+]
+
+STATUS_ROWS = [(camera, "Отключена") for camera in CAMERAS] + [
+    ("Модуль отбраковки (ПР-205)", "Не подключён"),
+]
+
+
+class HomePage(QWidget):
+    """Главный экран макета."""
+
+    streamsChanged = Signal(int)
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self.setObjectName("Page")
+
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(em(0.4))
+
+        # ------------------------------------------------------------------
+        # Слева — сетка изображений с камер (2 колонки × 3 ряда)
+        # ------------------------------------------------------------------
+        images_panel = SectionPanel("Изображения с камер")
+        camera_grid = QGridLayout()
+        camera_grid.setContentsMargins(0, 0, 0, 0)
+        camera_grid.setHorizontalSpacing(em(0.4))
+        camera_grid.setVerticalSpacing(em(0.4))
+
+        self.tiles: list[CameraTile] = []
+        for index, (camera, image_name) in enumerate(zip(CAMERAS, CAMERA_IMAGES)):
+            tile = CameraTile(camera, image_name)
+            tile.streamChanged.connect(self._emit_streams)
+            camera_grid.addWidget(tile, index // 2, index % 2)
+            self.tiles.append(tile)
+
+        for column in range(2):
+            camera_grid.setColumnStretch(column, 1)
+        for row in range(3):
+            camera_grid.setRowStretch(row, 1)
+        images_panel.body.addLayout(camera_grid)
+
+        # ------------------------------------------------------------------
+        # Справа — статусы, результаты и нижний ряд
+        # ------------------------------------------------------------------
+        right = QWidget()
+        right_layout = QVBoxLayout(right)
+        right_layout.setContentsMargins(0, 0, 0, 0)
+        right_layout.setSpacing(em(0.4))
+
+        status_panel = SectionPanel("Статусы оборудования")
+        status_panel.body.addWidget(StatusTable(STATUS_ROWS))
+        right_layout.addWidget(status_panel, 33)
+
+        results_panel = SectionPanel("Результаты инспекции")
+        self.results_tabs = QTabWidget()
+        self.results_tabs.setUsesScrollButtons(True)
+        self.results_tabs.addTab(ResultsView("по всем камерам"), "Общие")
+        for camera in CAMERAS:
+            self.results_tabs.addTab(ResultsView(camera), camera)
+        results_panel.body.addWidget(self.results_tabs)
+        right_layout.addWidget(results_panel, 37)
+
+        bottom = QWidget()
+        bottom_layout = QHBoxLayout(bottom)
+        bottom_layout.setContentsMargins(0, 0, 0, 0)
+        bottom_layout.setSpacing(em(0.4))
+
+        log_panel = SectionPanel("Журнал событий")
+        self.log = QPlainTextEdit()
+        self.log.setObjectName("Log")
+        self.log.setReadOnly(True)
+        self.log.setPlaceholderText("События системы появятся здесь…")
+        log_panel.body.addWidget(self.log)
+        bottom_layout.addWidget(log_panel, 1)
+
+        assignments_panel = SectionPanel("Управление инспекцией")
+        self.assignments = AssignmentsPanel(CAMERAS)
+        assignments_panel.body.addWidget(self.assignments)
+        bottom_layout.addWidget(assignments_panel, 1)
+
+        right_layout.addWidget(bottom, 30)
+
+        layout.addWidget(images_panel, 52)
+        layout.addWidget(right, 48)
+
+        # Глобальные кнопки управляют всеми камерами.
+        self.assignments.startAll.connect(self.start_all_streams)
+        self.assignments.stopAll.connect(self.stop_all_streams)
+        self.assignments.analysisAllOn.connect(self.enable_all_analysis)
+        self.assignments.analysisAllOff.connect(self.disable_all_analysis)
+
+    # ------------------------------------------------------------------
+    # Управление
+    # ------------------------------------------------------------------
+    def _emit_streams(self, _enabled: bool) -> None:
+        self.streamsChanged.emit(self.active_streams())
+
+    def active_streams(self) -> int:
+        return sum(1 for tile in self.tiles if tile.is_streaming())
+
+    def start_all_streams(self) -> None:
+        for tile in self.tiles:
+            tile.set_stream(True)
+
+    def stop_all_streams(self) -> None:
+        for tile in self.tiles:
+            tile.set_stream(False)
+
+    def enable_all_analysis(self) -> None:
+        for tile in self.tiles:
+            tile.set_analysis(True)
+
+    def disable_all_analysis(self) -> None:
+        for tile in self.tiles:
+            tile.set_analysis(False)
