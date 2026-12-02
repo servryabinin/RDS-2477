@@ -55,7 +55,7 @@ class HomePage(QWidget):
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(em(0.4))
+        layout.setSpacing(em(0.45))
 
         # ------------------------------------------------------------------
         # Слева — сетка изображений с камер (2 колонки × 3 ряда)
@@ -63,13 +63,18 @@ class HomePage(QWidget):
         images_panel = SectionPanel("Изображения с камер")
         camera_grid = QGridLayout()
         camera_grid.setContentsMargins(0, 0, 0, 0)
-        camera_grid.setHorizontalSpacing(em(0.4))
-        camera_grid.setVerticalSpacing(em(0.4))
+        camera_grid.setHorizontalSpacing(em(0.45))
+        camera_grid.setVerticalSpacing(em(0.45))
 
         self.tiles: list[CameraTile] = []
         for index, (camera, image_name) in enumerate(zip(CAMERAS, CAMERA_IMAGES)):
             tile = CameraTile(camera, image_name)
             tile.streamChanged.connect(self._emit_streams)
+            tile.streamChanged.connect(
+                lambda enabled, row=index: self.status_table.set_row_status(
+                    row, "Активна" if enabled else "Отключена"
+                )
+            )
             camera_grid.addWidget(tile, index // 2, index % 2)
             self.tiles.append(tile)
 
@@ -85,14 +90,17 @@ class HomePage(QWidget):
         right = QWidget()
         right_layout = QVBoxLayout(right)
         right_layout.setContentsMargins(0, 0, 0, 0)
-        right_layout.setSpacing(em(0.4))
+        right_layout.setSpacing(em(0.45))
 
         status_panel = SectionPanel("Статусы оборудования")
-        status_panel.body.addWidget(StatusTable(STATUS_ROWS))
+        self.status_table = StatusTable(STATUS_ROWS)
+        status_panel.body.addWidget(self.status_table)
         right_layout.addWidget(status_panel, 33)
 
         results_panel = SectionPanel("Результаты инспекции")
         self.results_tabs = QTabWidget()
+        self.results_tabs.setObjectName("CompactTabs")
+        self.results_tabs.setDocumentMode(True)
         self.results_tabs.setUsesScrollButtons(True)
         self.results_tabs.addTab(ResultsView("по всем камерам"), "Общие")
         for camera in CAMERAS:
@@ -103,7 +111,7 @@ class HomePage(QWidget):
         bottom = QWidget()
         bottom_layout = QHBoxLayout(bottom)
         bottom_layout.setContentsMargins(0, 0, 0, 0)
-        bottom_layout.setSpacing(em(0.4))
+        bottom_layout.setSpacing(em(0.45))
 
         log_panel = SectionPanel("Журнал событий")
         self.log = QPlainTextEdit()
@@ -137,6 +145,12 @@ class HomePage(QWidget):
 
     def active_streams(self) -> int:
         return sum(1 for tile in self.tiles if tile.is_streaming())
+
+    def set_module_connected(self, connected: bool) -> None:
+        self.status_table.set_row_status(
+            len(CAMERAS),
+            "Подключён" if connected else "Не подключён",
+        )
 
     def start_all_streams(self) -> None:
         for tile in self.tiles:

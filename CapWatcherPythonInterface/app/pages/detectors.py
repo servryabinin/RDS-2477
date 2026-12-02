@@ -61,7 +61,7 @@ class DetectorsPage(QWidget):
 
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
-        root.setSpacing(em(0.35))
+        root.setSpacing(em(0.45))
 
         # ------------------------------------------------------------------
         # Верхняя панель
@@ -83,7 +83,7 @@ class DetectorsPage(QWidget):
         # ------------------------------------------------------------------
         content = QHBoxLayout()
         content.setContentsMargins(0, 0, 0, 0)
-        content.setSpacing(em(0.4))
+        content.setSpacing(em(0.45))
 
         content.addWidget(self._build_image_panel(), 25)
         content.addWidget(self._build_test_panel(), 50)
@@ -115,6 +115,7 @@ class DetectorsPage(QWidget):
     def _build_test_panel(self) -> SectionPanel:
         panel = SectionPanel("Тестирование детекторов")
         self.test_tabs = QTabWidget()
+        self.test_tabs.setDocumentMode(True)
         self.test_tabs.setUsesScrollButtons(True)
         self.test_tabs.setElideMode(Qt.TextElideMode.ElideRight)
 
@@ -191,6 +192,10 @@ class DetectorsPage(QWidget):
             else:
                 widget.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
                 grid.addWidget(widget, row, 0, 1, 2, Qt.AlignmentFlag.AlignHCenter)
+
+        # Свободное место уходит вниз, поэтому поля всех этапов
+        # выровнены по верхнему краю независимо от их количества.
+        grid.setRowStretch(len(stage.params), 1)
         return host
 
     # ------------------------------------------------------------------

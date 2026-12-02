@@ -46,7 +46,7 @@ class SettingsPage(QWidget):
 
         root = QHBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
-        root.setSpacing(em(0.4))
+        root.setSpacing(em(0.45))
 
         # ------------------------------------------------------------------
         # Слева — шесть карточек камер в сетке 3 × 2
@@ -59,8 +59,8 @@ class SettingsPage(QWidget):
         grid_host = QWidget()
         grid = QGridLayout(grid_host)
         grid.setContentsMargins(0, 0, 0, 0)
-        grid.setHorizontalSpacing(em(0.4))
-        grid.setVerticalSpacing(em(0.4))
+        grid.setHorizontalSpacing(em(0.45))
+        grid.setVerticalSpacing(em(0.45))
         for index, camera in enumerate(CAMERAS):
             grid.addWidget(CameraSettingsCard(camera), index // 3, index % 3)
         for column in range(3):
@@ -76,7 +76,7 @@ class SettingsPage(QWidget):
         right = QWidget()
         right_layout = QVBoxLayout(right)
         right_layout.setContentsMargins(0, 0, 0, 0)
-        right_layout.setSpacing(em(0.4))
+        right_layout.setSpacing(em(0.45))
         right_layout.addWidget(self._build_module_panel(), 3)
         right_layout.addWidget(self._build_save_panel(), 2)
 
@@ -139,7 +139,7 @@ class SettingsPage(QWidget):
         self._module_connected = not self._module_connected
         self.connect_button.setText("Отключиться" if self._module_connected else "Подключиться")
         self.module_state.setText("Подключён" if self._module_connected else "Не подключён")
-        self.module_state.setObjectName("Caption" if self._module_connected else "Muted")
+        self.module_state.setObjectName("OkText" if self._module_connected else "Muted")
         restyle(self.module_state)
         self.moduleConnected.emit(self._module_connected)
 

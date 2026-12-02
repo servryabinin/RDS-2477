@@ -8,6 +8,7 @@ from .pages.detectors import DetectorsPage
 from .pages.home import HomePage
 from .pages.recipes import RecipesPage
 from .pages.settings import SettingsPage
+from .theme import em
 from .widgets import HeaderBar
 
 
@@ -38,12 +39,21 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self.recipes, "Рецепты")
         self.tabs.addTab(self.detectors, "Детекторы")
         self.tabs.addTab(self.settings, "Настройки камер и модуля")
-        layout.addWidget(self.tabs, 1)
+
+        # Небольшие поля вокруг рабочей области: карточки «плавают» на фоне.
+        tabs_host = QWidget()
+        tabs_host.setObjectName("TabsHost")
+        tabs_layout = QVBoxLayout(tabs_host)
+        tabs_layout.setContentsMargins(em(0.9), em(0.25), em(0.9), em(0.8))
+        tabs_layout.setSpacing(0)
+        tabs_layout.addWidget(self.tabs)
+        layout.addWidget(tabs_host, 1)
 
         self.setCentralWidget(central)
 
         self.home.streamsChanged.connect(self.header.set_streams)
         self.settings.moduleConnected.connect(self.header.set_module_connected)
+        self.settings.moduleConnected.connect(self.home.set_module_connected)
         self.header.exit_button.clicked.connect(self.close)
 
         # Размер окна — доля доступного экрана, а не абсолютные пиксели.

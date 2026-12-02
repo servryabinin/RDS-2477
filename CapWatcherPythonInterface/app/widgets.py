@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QPoint, QRect, QSize, Qt, Signal
-from PySide6.QtGui import QPixmap
+from PySide6.QtGui import QColor, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -31,7 +31,7 @@ from PySide6.QtWidgets import (
 )
 
 from .assets import AspectImage, load_pixmap
-from .theme import em
+from .theme import MUTED, OK_COLOR, em
 
 
 # ---------------------------------------------------------------------------
@@ -132,14 +132,17 @@ def form_grid() -> QGridLayout:
 
 
 def section_header(title: str) -> QFrame:
+    """Заголовок карточки: акцентная подпись без цветной плашки."""
     header = QFrame()
-    header.setObjectName("SectionHeader")
+    header.setObjectName("CardHeader")
     layout = QHBoxLayout(header)
-    layout.setContentsMargins(em(0.4), em(0.12), em(0.4), em(0.12))
+    layout.setContentsMargins(0, 0, 0, 0)
+    layout.setSpacing(em(0.25))
     label = QLabel(title)
     label.setObjectName("SectionTitle")
-    label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-    layout.addWidget(label)
+    label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+    label.setWordWrap(True)
+    layout.addWidget(label, 1)
     return header
 
 
@@ -229,25 +232,24 @@ class FlowLayout(QLayout):
 
 
 # ---------------------------------------------------------------------------
-# Секция с синим заголовком
+# Карточка с акцентным заголовком
 # ---------------------------------------------------------------------------
 class SectionPanel(QFrame):
-    """Панель «синяя шапка + белое тело»."""
+    """Белая карточка со скруглением и акцентным заголовком."""
 
     def __init__(self, title: str, parent=None) -> None:
         super().__init__(parent)
+        self.setObjectName("Card")
+
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
-        outer.setSpacing(0)
+        outer.setContentsMargins(em(0.85), em(0.75), em(0.85), em(0.8))
+        outer.setSpacing(em(0.4))
         outer.addWidget(section_header(title))
 
-        body = QFrame()
-        body.setObjectName("SectionBody")
-        self.body = QVBoxLayout(body)
-        margin = em(0.5)
-        self.body.setContentsMargins(margin, margin, margin, margin)
-        self.body.setSpacing(em(0.3))
-        outer.addWidget(body, 1)
+        self.body = QVBoxLayout()
+        self.body.setContentsMargins(0, 0, 0, 0)
+        self.body.setSpacing(em(0.45))
+        outer.addLayout(self.body, 1)
 
 
 # ---------------------------------------------------------------------------
@@ -258,11 +260,11 @@ class HeaderBar(QFrame):
         super().__init__(parent)
         self.setObjectName("Header")
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(em(0.9), em(0.45), em(0.9), em(0.45))
+        layout.setContentsMargins(em(1.15), em(0.55), em(1.15), em(0.55))
         layout.setSpacing(em(1.0))
 
         left = QVBoxLayout()
-        left.setSpacing(em(0.05))
+        left.setSpacing(em(0.1))
         title = QLabel("CapWatcher")
         title.setObjectName("AppTitle")
         subtitle = QLabel("Система детекции дефектов крышек — 6 камер")
@@ -276,12 +278,12 @@ class HeaderBar(QFrame):
         right.setSpacing(em(0.15))
 
         status_row = QHBoxLayout()
-        status_row.setSpacing(em(1.2))
+        status_row.setSpacing(em(0.45))
         status_row.addStretch(1)
         self.streams_label = QLabel("Потоки: 0/6 активно")
-        self.streams_label.setObjectName("HeaderText")
+        self.streams_label.setObjectName("HeaderPill")
         self.module_label = QLabel("Модуль: не подключён")
-        self.module_label.setObjectName("HeaderText")
+        self.module_label.setObjectName("HeaderPill")
         status_row.addWidget(self.streams_label)
         status_row.addWidget(self.module_label)
         right.addLayout(status_row)
@@ -308,9 +310,13 @@ class HeaderBar(QFrame):
 
     def set_streams(self, active: int, total: int = 6) -> None:
         self.streams_label.setText(f"Потоки: {active}/{total} активно")
+        self.streams_label.setObjectName("HeaderPillActive" if active else "HeaderPill")
+        restyle(self.streams_label)
 
     def set_module_connected(self, connected: bool) -> None:
         self.module_label.setText("Модуль: подключён" if connected else "Модуль: не подключён")
+        self.module_label.setObjectName("HeaderPillOn" if connected else "HeaderPill")
+        restyle(self.module_label)
 
 
 # ---------------------------------------------------------------------------
@@ -452,8 +458,8 @@ class CameraSettingsCard(QFrame):
         self.setObjectName("CameraSettingsCard")
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(em(0.45), em(0.45), em(0.45), em(0.45))
-        layout.setSpacing(em(0.35))
+        layout.setContentsMargins(em(0.5), em(0.45), em(0.5), em(0.5))
+        layout.setSpacing(em(0.25))
 
         header = QHBoxLayout()
         title_label = QLabel(title)
@@ -466,8 +472,9 @@ class CameraSettingsCard(QFrame):
         # Профиль
         profile = QGroupBox("Профиль")
         profile_form = QGridLayout(profile)
+        profile_form.setContentsMargins(em(0.35), em(0.3), em(0.35), em(0.3))
         profile_form.setHorizontalSpacing(em(0.4))
-        profile_form.setVerticalSpacing(em(0.25))
+        profile_form.setVerticalSpacing(em(0.2))
         profile_form.setColumnStretch(1, 1)
         profile_form.addWidget(QLabel("Профиль:"), 0, 0)
         profile_form.addWidget(combo(["settings_1", "settings_2", "settings_3"]), 0, 1)
@@ -479,8 +486,9 @@ class CameraSettingsCard(QFrame):
         # Подключение
         connection = QGroupBox("Подключение")
         connection_form = QGridLayout(connection)
+        connection_form.setContentsMargins(em(0.35), em(0.3), em(0.35), em(0.3))
         connection_form.setHorizontalSpacing(em(0.4))
-        connection_form.setVerticalSpacing(em(0.25))
+        connection_form.setVerticalSpacing(em(0.2))
         connection_form.setColumnStretch(1, 1)
         connection_form.addWidget(QLabel("IP-адрес:"), 0, 0)
         connection_form.addWidget(QLineEdit("192.168.0.10"), 0, 1)
@@ -493,8 +501,9 @@ class CameraSettingsCard(QFrame):
         # Параметры кадра
         frame = QGroupBox("Параметры кадра")
         frame_form = QGridLayout(frame)
+        frame_form.setContentsMargins(em(0.35), em(0.3), em(0.35), em(0.3))
         frame_form.setHorizontalSpacing(em(0.4))
-        frame_form.setVerticalSpacing(em(0.25))
+        frame_form.setVerticalSpacing(em(0.2))
         frame_form.setColumnStretch(1, 1)
         frame_fields = [
             ("Ширина, px:", spin(1920, 16, 65535)),
@@ -509,7 +518,6 @@ class CameraSettingsCard(QFrame):
         layout.addStretch(1)
 
         apply_button = button("Применить", "dark")
-        apply_button.setMinimumHeight(em(1.9))
         layout.addWidget(apply_button)
 
         self._connected = False
@@ -519,7 +527,7 @@ class CameraSettingsCard(QFrame):
         self._connected = not self._connected
         self.connect_button.setText("Отключиться" if self._connected else "Подключиться")
         self.connect_state.setText("Подключена" if self._connected else "Не подключена")
-        self.connect_state.setObjectName("Caption" if self._connected else "Muted")
+        self.connect_state.setObjectName("OkText" if self._connected else "Muted")
         restyle(self.connect_state)
 
 
@@ -533,8 +541,9 @@ class StatusTable(QTableWidget):
         self.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setAlternatingRowColors(True)
+        self.setShowGrid(False)
         self.verticalHeader().setVisible(False)
-        self.verticalHeader().setDefaultSectionSize(em(1.5))
+        self.verticalHeader().setDefaultSectionSize(em(1.7))
         self.horizontalHeader().setVisible(False)
         self.horizontalHeader().setSectionResizeMode(0, self.horizontalHeader().ResizeMode.Stretch)
         self.horizontalHeader().setSectionResizeMode(1, self.horizontalHeader().ResizeMode.ResizeToContents)
@@ -542,8 +551,21 @@ class StatusTable(QTableWidget):
             name_item = QTableWidgetItem(name)
             status_item = QTableWidgetItem(status)
             status_item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            status_item.setForeground(QColor(self._status_color(status)))
             self.setItem(index, 0, name_item)
             self.setItem(index, 1, status_item)
+
+    @staticmethod
+    def _status_color(status: str) -> str:
+        inactive = status.startswith("Отключ") or status.startswith("Не подключ")
+        return MUTED if inactive else OK_COLOR
+
+    def set_row_status(self, row: int, status: str) -> None:
+        item = self.item(row, 1)
+        if item is None:
+            return
+        item.setText(status)
+        item.setForeground(QColor(self._status_color(status)))
 
 
 # ---------------------------------------------------------------------------
@@ -560,7 +582,9 @@ class DefectTable(QTableWidget):
         self.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setAlternatingRowColors(True)
+        self.setShowGrid(False)
         self.verticalHeader().setVisible(False)
+        self.verticalHeader().setDefaultSectionSize(em(1.7))
         header = self.horizontalHeader()
         header.setSectionResizeMode(0, header.ResizeMode.Stretch)
         for column in range(1, 4):
@@ -650,6 +674,8 @@ class AssignmentsPanel(QWidget):
         analysis_off.clicked.connect(self.analysisAllOff.emit)
 
         tabs = QTabWidget()
+        tabs.setObjectName("DenseTabs")
+        tabs.setDocumentMode(True)
         tabs.setUsesScrollButtons(True)
         tabs.setElideMode(Qt.TextElideMode.ElideNone)
         for camera in cameras:
@@ -676,19 +702,21 @@ class AssignmentsPanel(QWidget):
 # Верхняя панель вкладки (заголовок + строка управления)
 # ---------------------------------------------------------------------------
 class PageTopBar(QFrame):
-    """Синий заголовок вкладки и светлая строка с элементами управления."""
+    """Карточка с заголовком вкладки и строкой элементов управления."""
 
     def __init__(self, title: str, parent=None) -> None:
         super().__init__(parent)
+        self.setObjectName("Card")
+
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
-        outer.setSpacing(0)
+        outer.setContentsMargins(em(0.85), em(0.7), em(0.85), em(0.8))
+        outer.setSpacing(em(0.4))
         outer.addWidget(section_header(title))
 
         host = QFrame()
         host.setObjectName("TopBar")
         self.controls = QHBoxLayout(host)
-        self.controls.setContentsMargins(em(0.6), em(0.3), em(0.6), em(0.3))
+        self.controls.setContentsMargins(em(0.6), em(0.35), em(0.6), em(0.35))
         self.controls.setSpacing(em(0.45))
         outer.addWidget(host)
 
@@ -696,14 +724,16 @@ class PageTopBar(QFrame):
 class TopBar(QFrame):
     def __init__(self, title: str, parent=None) -> None:
         super().__init__(parent)
-        self.setObjectName("TopBar")
+        self.setObjectName("Card")
+
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
+        layout.setContentsMargins(em(0.85), em(0.7), em(0.85), em(0.8))
+        layout.setSpacing(em(0.4))
         layout.addWidget(section_header(title))
 
-        row = QWidget()
+        row = QFrame()
+        row.setObjectName("TopBar")
         self.controls = QHBoxLayout(row)
-        self.controls.setContentsMargins(em(0.6), em(0.3), em(0.6), em(0.3))
+        self.controls.setContentsMargins(em(0.6), em(0.35), em(0.6), em(0.35))
         self.controls.setSpacing(em(0.5))
         layout.addWidget(row)

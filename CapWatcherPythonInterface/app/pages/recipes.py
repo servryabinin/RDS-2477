@@ -45,7 +45,7 @@ class RecipesPage(QWidget):
 
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
-        root.setSpacing(em(0.35))
+        root.setSpacing(em(0.45))
 
         # ------------------------------------------------------------------
         # Верхняя панель
@@ -68,7 +68,7 @@ class RecipesPage(QWidget):
         # ------------------------------------------------------------------
         content = QHBoxLayout()
         content.setContentsMargins(0, 0, 0, 0)
-        content.setSpacing(em(0.4))
+        content.setSpacing(em(0.45))
 
         content.addWidget(self._build_image_panel(), 25)
         content.addWidget(self._build_params_panel(), 50)
@@ -115,6 +115,7 @@ class RecipesPage(QWidget):
     def _build_params_panel(self) -> SectionPanel:
         panel = SectionPanel("Параметры рецепта — этапы обработки")
         self.recipe_tabs = QTabWidget()
+        self.recipe_tabs.setDocumentMode(True)
         self.recipe_tabs.setUsesScrollButtons(True)
         self.recipe_tabs.addTab(self._color_stage_grid(), "Бесцветная / цветная крышка")
         self.recipe_tabs.addTab(self._black_stage_grid(), "Чёрная крышка")
@@ -160,8 +161,8 @@ class RecipesPage(QWidget):
         host = QWidget()
         grid = QGridLayout(host)
         grid.setContentsMargins(0, 0, 0, 0)
-        grid.setHorizontalSpacing(em(0.4))
-        grid.setVerticalSpacing(em(0.4))
+        grid.setHorizontalSpacing(em(0.45))
+        grid.setVerticalSpacing(em(0.45))
         for index, stage in enumerate(stages):
             grid.addWidget(stage, index // 3, index % 3)
         for column in range(3):

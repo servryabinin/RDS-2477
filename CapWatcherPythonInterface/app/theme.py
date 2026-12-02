@@ -1,139 +1,521 @@
-"""Оформление CapWatcher: палитра и глобальная таблица стилей.
+"""Оформление CapWatcher в стиле референсного проекта alpla.
 
-Все отступы и размеры задаются в em (от текущего шрифта), поэтому интерфейс
-одинаково выглядит при любом DPI и системном масштабировании.
+Мягкая палитра, белые карточки со скруглениями, тонкие разделители,
+акцентный синий #004BD7. Все размеры компоновки по-прежнему считаются
+через em() от текущего шрифта, поэтому интерфейс масштабируется с DPI.
 """
 from __future__ import annotations
+
+from pathlib import Path
 
 from PySide6.QtGui import QFontMetricsF
 from PySide6.QtWidgets import QApplication
 
-# Палитра (та же, что в WinForms-макете)
-PRIMARY = "#0455BF"
-PRIMARY_DARK = "#033F8F"
-ACCENT = "#4285F4"
-SURFACE = "#F0F5FC"
-ROW = "#E3EEFC"
-TEXT = "#1E293B"
-MUTED = "#94A3B8"
-BORDER = "#C9D8EE"
-WHITE = "#FFFFFF"
-OK_COLOR = "#1E9E62"
-NG_COLOR = "#D64545"
+ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
 
-STYLE = """
-QWidget { color: %(text)s; }
-QMainWindow, QWidget#Page { background: %(surface)s; }
+# Палитра в духе alpla: мягкий фон, белые поверхности, slate-текст.
+ACCENT = "#004BD7"
+ACCENT_LIGHT = "#2563EB"
+ACCENT_DARK = "#003BA8"
+ACCENT_SOFT = "#EAF1FF"
+PRIMARY = ACCENT
+PRIMARY_DARK = ACCENT_DARK
 
-/* Шапка приложения */
-QFrame#Header { background: %(primary)s; }
-QLabel#AppTitle { color: white; font-size: 20pt; font-weight: 700; }
-QLabel#AppSubtitle { color: #BFD6F5; font-size: 9pt; }
-QLabel#HeaderText { color: white; font-size: 8.5pt; }
-QPushButton#HeaderButton {
-    background: white; color: %(primary)s; font-size: 8.5pt;
-    padding: 0.2em 1.2em; border-radius: 2px;
-}
-QPushButton#HeaderButton:hover { background: %(row)s; }
+BG = "#F5F6F9"
+SURFACE = "#FFFFFF"
+SURFACE_ALT = "#F1F3F7"
+ROW = SURFACE_ALT
+WHITE = SURFACE
 
-/* Секции */
-QFrame#SectionHeader { background: %(primary)s; }
-QLabel#SectionTitle { color: white; font-weight: 700; font-size: 9pt; }
-QFrame#SectionBody { background: white; border: 1px solid %(border)s; }
-QLabel#Caption { color: %(text)s; font-weight: 600; }
-QLabel#ParamLabel { color: %(text)s; font-size: 7.8pt; }
-QLabel#Muted { color: %(muted)s; }
-QLabel#CameraTitle { color: %(primary)s; font-weight: 700; font-size: 9pt; }
+TEXT = "#1F2733"
+TEXT_SECONDARY = "#4A5563"
+MUTED = "#8A94A6"
 
-/* Кнопки */
-QPushButton {
-    background: %(accent)s; color: white; border: none; border-radius: 2px;
-    padding: 0.25em 0.9em; font-weight: 600;
-}
-QPushButton:hover { background: #5A95F6; }
-QPushButton:pressed { background: %(primary)s; }
-QPushButton:disabled { background: %(border)s; color: %(muted)s; }
-QPushButton#Secondary { background: %(row)s; color: %(primary)s; }
-QPushButton#Secondary:hover { background: #D3E3F9; }
-QPushButton#MutedButton { background: %(muted)s; color: white; }
-QPushButton#MutedButton:hover { background: #A6B4C8; }
-QPushButton#DarkButton { background: %(primary)s; color: white; }
-QPushButton#TileButton {
-    background: %(row)s; color: %(primary)s; font-size: 8pt;
-    padding: 0.15em 0.7em;
-}
-QPushButton#TileButtonOn {
-    background: %(accent)s; color: white; font-size: 8pt;
-    padding: 0.15em 0.7em;
-}
-QPushButton#SmallButton { font-size: 8pt; padding: 0.2em 0.9em; }
+BORDER = "#E2E6ED"
+BORDER_STRONG = "#CBD2DE"
 
-/* Поля ввода */
-QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QPlainTextEdit {
-    background: white; border: 1px solid %(border)s; border-radius: 2px;
-    padding: 0.1em 0.35em; selection-background-color: %(accent)s;
-}
-QComboBox::drop-down { border: none; width: 1.4em; }
-QSpinBox::up-button, QDoubleSpinBox::up-button,
-QSpinBox::down-button, QDoubleSpinBox::down-button { width: 1.1em; }
+OK_COLOR = "#16A34A"
+NG_COLOR = "#DC2626"
+WARNING = "#F59E0B"
 
-/* Вкладки */
-QTabWidget::pane { border: 1px solid %(border)s; background: white; }
-QTabBar::tab {
-    background: %(row)s; color: %(text)s; padding: 0.25em 0.8em;
-    margin-right: 2px; border: 1px solid %(border)s; border-bottom: none;
-}
-QTabBar::tab:selected { background: white; color: %(primary)s; font-weight: 600; }
+_CHEVRON_DOWN = (ASSETS_DIR / "chevron-down.svg").as_posix()
+_CHEVRON_UP = (ASSETS_DIR / "chevron-up.svg").as_posix()
+_CHECK = (ASSETS_DIR / "check.svg").as_posix()
 
-/* Таблицы */
-QTableWidget {
-    background: white; border: 1px solid %(border)s;
-    gridline-color: %(border)s; alternate-background-color: #F7FAFE;
-}
-QHeaderView::section {
-    background: %(row)s; color: %(text)s; border: none;
-    border-right: 1px solid %(border)s; padding: 0.2em 0.4em; font-weight: 600;
-}
+STYLE = f"""
+QWidget {{
+    font-family: 'Segoe UI';
+    color: {TEXT};
+}}
 
-/* Группы и карточки */
-QGroupBox {
-    border: 1px solid %(border)s; border-radius: 3px;
-    margin-top: 0.9em; padding-top: 0.3em;
-}
-QGroupBox::title {
-    subcontrol-origin: margin; subcontrol-position: top left;
-    left: 0.7em; padding: 0 0.3em; color: %(primary)s; font-weight: 600;
-}
-QFrame#CameraTile, QFrame#StageCard, QFrame#CameraSettingsCard {
-    background: white; border: 1px solid %(border)s; border-radius: 3px;
-}
-QLabel#AspectImage { background: white; border: 1px solid #DCE6F4; }
-QFrame#TopBar { background: %(surface)s; }
-QLabel#ResultBig { color: %(muted)s; font-size: 18pt; font-weight: 700; }
-QLabel#OkText { color: #1E9E62; font-weight: 700; }
-QLabel#NgText { color: #D64545; font-weight: 700; }
-QPlainTextEdit#Log { background: white; border: 1px solid %(border)s; }
-QWidget#PipelineContent { background: white; }
-QFrame#Separator { background: %(border)s; min-height: 1px; max-height: 1px; }
-QCheckBox { spacing: 0.45em; }
+QMainWindow, QWidget#Root, QWidget#TabsHost, QWidget#Page {{
+    background: {BG};
+}}
 
-/* Прокрутка */
-QScrollArea { border: none; background: white; }
-QScrollBar:horizontal, QScrollBar:vertical { background: %(surface)s; }
-QScrollBar::handle:horizontal, QScrollBar::handle:vertical {
-    background: %(border)s; border-radius: 3px; min-width: 2em; min-height: 2em;
-}
-QScrollBar::add-line, QScrollBar::sub-line { width: 1.6em; height: 1.6em; }
-""" % {
-    "primary": PRIMARY,
-    "primary_dark": PRIMARY_DARK,
-    "accent": ACCENT,
-    "surface": SURFACE,
-    "row": ROW,
-    "text": TEXT,
-    "muted": MUTED,
-    "border": BORDER,
-}
+QToolTip {{
+    background: {SURFACE};
+    color: {TEXT};
+    border: 1px solid {BORDER};
+    border-radius: 6px;
+    padding: 5px 8px;
+}}
+
+/* Шапка приложения ------------------------------------------------------ */
+QFrame#Header {{
+    background: {SURFACE};
+    border: none;
+    border-bottom: 1px solid {BORDER};
+}}
+QLabel#AppTitle {{
+    color: {ACCENT};
+    font-size: 15pt;
+    font-weight: 800;
+    background: transparent;
+}}
+QLabel#AppSubtitle {{
+    color: {MUTED};
+    font-size: 8.5pt;
+    background: transparent;
+}}
+QLabel#HeaderText {{
+    color: {TEXT_SECONDARY};
+    font-size: 8.5pt;
+    background: transparent;
+}}
+QLabel#HeaderPill {{
+    background: {SURFACE_ALT};
+    border: 1px solid {BORDER};
+    border-radius: 9px;
+    padding: 3px 10px;
+    color: {TEXT_SECONDARY};
+    font-size: 8.5pt;
+}}
+QLabel#HeaderPillActive {{
+    background: {ACCENT_SOFT};
+    border: 1px solid #B8CCFF;
+    border-radius: 9px;
+    padding: 3px 10px;
+    color: {ACCENT};
+    font-size: 8.5pt;
+    font-weight: 600;
+}}
+QLabel#HeaderPillOn {{
+    background: #EAF7EF;
+    border: 1px solid #BBE5C8;
+    border-radius: 9px;
+    padding: 3px 10px;
+    color: #15803D;
+    font-size: 8.5pt;
+    font-weight: 600;
+}}
+QLabel#Logo {{ background: transparent; }}
+QPushButton#HeaderButton {{
+    background: transparent;
+    color: {ACCENT};
+    border: 1.5px solid {ACCENT};
+    border-radius: 8px;
+    padding: 4px 15px;
+    font-size: 8.5pt;
+    font-weight: 600;
+}}
+QPushButton#HeaderButton:hover {{ background: {ACCENT_SOFT}; }}
+QPushButton#HeaderButton:pressed {{ background: #DCE8FF; }}
+
+/* Карточки и панели ----------------------------------------------------- */
+QFrame#Card {{
+    background: {SURFACE};
+    border: 1px solid {BORDER};
+    border-radius: 14px;
+}}
+QFrame#CardHeader {{
+    background: transparent;
+    border: none;
+}}
+QFrame#TopBar {{
+    background: {SURFACE_ALT};
+    border: 1px solid {BORDER};
+    border-radius: 10px;
+}}
+QFrame#Separator {{
+    background: {BORDER};
+    border: none;
+    min-height: 1px;
+    max-height: 1px;
+}}
+QFrame#CameraTile, QFrame#StageCard, QFrame#CameraSettingsCard {{
+    background: {SURFACE};
+    border: 1px solid {BORDER};
+    border-radius: 10px;
+}}
+QFrame#SectionBody {{
+    background: transparent;
+    border: none;
+}}
+
+/* Типографика ----------------------------------------------------------- */
+QLabel#SectionTitle {{
+    color: {ACCENT};
+    font-size: 10pt;
+    font-weight: 700;
+    background: transparent;
+}}
+QLabel#Caption {{
+    color: {TEXT_SECONDARY};
+    font-weight: 600;
+    background: transparent;
+}}
+QLabel#ParamLabel {{
+    color: {TEXT_SECONDARY};
+    font-size: 8pt;
+    background: transparent;
+}}
+QLabel#Muted {{
+    color: {MUTED};
+    background: transparent;
+}}
+QLabel#CameraTitle {{
+    color: {ACCENT};
+    font-weight: 700;
+    background: transparent;
+}}
+QLabel#ResultBig {{
+    color: {MUTED};
+    font-size: 16pt;
+    font-weight: 700;
+    background: transparent;
+}}
+QLabel#OkText {{ color: {OK_COLOR}; font-weight: 700; background: transparent; }}
+QLabel#NgText {{ color: {NG_COLOR}; font-weight: 700; background: transparent; }}
+
+/* Кнопки ---------------------------------------------------------------- */
+QPushButton {{
+    background-color: {ACCENT};
+    color: #FFFFFF;
+    border: none;
+    border-radius: 8px;
+    padding: 5px 16px;
+    font-size: 9pt;
+    font-weight: 600;
+}}
+QPushButton:hover {{ background-color: {ACCENT_LIGHT}; }}
+QPushButton:pressed {{ background-color: {ACCENT_DARK}; }}
+QPushButton:disabled {{ background-color: {BORDER}; color: {MUTED}; }}
+
+QPushButton#Secondary {{
+    background-color: transparent;
+    color: {ACCENT};
+    border: 1.5px solid {ACCENT};
+    padding: 4px 15px;
+}}
+QPushButton#Secondary:hover {{ background-color: {ACCENT_SOFT}; }}
+QPushButton#Secondary:pressed {{ background-color: #DCE8FF; }}
+
+QPushButton#MutedButton {{
+    background-color: {SURFACE_ALT};
+    color: {TEXT_SECONDARY};
+    border: 1px solid {BORDER};
+}}
+QPushButton#MutedButton:hover {{
+    background-color: #E8ECF3;
+    border-color: {BORDER_STRONG};
+}}
+QPushButton#MutedButton:pressed {{ background-color: #DFE5EE; }}
+
+QPushButton#DarkButton {{
+    background-color: {ACCENT_DARK};
+}}
+QPushButton#DarkButton:hover {{ background-color: {ACCENT}; }}
+QPushButton#DarkButton:pressed {{ background-color: #002E86; }}
+
+QPushButton#TileButton {{
+    background-color: {SURFACE};
+    color: {TEXT_SECONDARY};
+    border: 1px solid {BORDER};
+    border-radius: 7px;
+    padding: 3px 10px;
+    font-size: 8pt;
+    font-weight: 500;
+}}
+QPushButton#TileButton:hover {{
+    color: {ACCENT};
+    border-color: {ACCENT_LIGHT};
+}}
+QPushButton#TileButtonOn {{
+    background-color: {ACCENT_SOFT};
+    color: {ACCENT};
+    border: 1px solid #B8CCFF;
+    border-radius: 7px;
+    padding: 3px 10px;
+    font-size: 8pt;
+    font-weight: 600;
+}}
+QPushButton#TileButtonOn:hover {{ background-color: #DDE9FF; }}
+QPushButton#SmallButton {{ padding: 3px 10px; font-size: 8pt; }}
+
+/* Вкладки --------------------------------------------------------------- */
+QTabWidget::pane {{
+    border: none;
+    background: transparent;
+}}
+QTabWidget::tab-bar {{ alignment: left; }}
+QTabBar {{
+    background: transparent;
+    qproperty-drawBase: 0;
+}}
+QTabBar::tab {{
+    background: transparent;
+    color: {TEXT_SECONDARY};
+    padding: 8px 18px;
+    font-size: 9pt;
+    font-weight: 500;
+    border: none;
+    border-bottom: 2px solid transparent;
+    margin-right: 4px;
+}}
+QTabBar::tab:selected {{
+    color: {ACCENT};
+    border-bottom: 2px solid {ACCENT};
+    font-weight: 700;
+}}
+QTabBar::tab:hover:!selected {{
+    color: {TEXT};
+    border-bottom: 2px solid {BORDER_STRONG};
+}}
+QTabWidget#CompactTabs QTabBar::tab {{
+    padding: 7px 12px;
+    font-size: 8.5pt;
+    margin-right: 2px;
+}}
+QTabWidget#DenseTabs QTabBar::tab {{
+    padding: 6px 8px;
+    font-size: 8pt;
+    margin-right: 2px;
+}}
+
+/* Поля ввода ------------------------------------------------------------ */
+QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox {{
+    background: {SURFACE};
+    border: 1px solid {BORDER};
+    border-radius: 8px;
+    padding: 2px 8px;
+    font-size: 9pt;
+    color: {TEXT};
+    selection-background-color: {ACCENT};
+    selection-color: #FFFFFF;
+}}
+QLineEdit:hover, QComboBox:hover, QSpinBox:hover, QDoubleSpinBox:hover {{
+    border-color: {BORDER_STRONG};
+}}
+QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus {{
+    border-color: {ACCENT};
+}}
+QLineEdit:read-only, QLineEdit[readOnly="true"] {{
+    background: {SURFACE_ALT};
+    color: {TEXT_SECONDARY};
+}}
+
+QComboBox {{
+    padding-right: 28px;
+    min-height: 16px;
+}}
+QComboBox::drop-down {{
+    subcontrol-origin: padding;
+    subcontrol-position: top right;
+    width: 28px;
+    border: none;
+    background: transparent;
+}}
+QComboBox::down-arrow {{
+    image: url("{_CHEVRON_DOWN}");
+    width: 12px;
+    height: 12px;
+}}
+QComboBox QAbstractItemView {{
+    background: {SURFACE};
+    color: {TEXT};
+    border: 1px solid {BORDER};
+    border-radius: 9px;
+    padding: 4px;
+    selection-background-color: {ACCENT};
+    selection-color: #FFFFFF;
+    outline: none;
+}}
+QComboBox QAbstractItemView::item {{
+    padding: 6px 10px;
+    border-radius: 6px;
+    margin: 2px 0;
+    min-height: 20px;
+}}
+QComboBox QAbstractItemView::item:hover {{
+    background-color: {ACCENT_SOFT};
+    color: {TEXT};
+}}
+QComboBox QAbstractItemView::item:selected {{
+    background-color: {ACCENT};
+    color: #FFFFFF;
+}}
+
+QSpinBox, QDoubleSpinBox {{ padding-right: 22px; }}
+QSpinBox::up-button, QDoubleSpinBox::up-button {{
+    subcontrol-origin: border;
+    subcontrol-position: top right;
+    width: 20px;
+    border: none;
+    border-left: 1px solid {BORDER};
+    border-top-right-radius: 8px;
+    background: transparent;
+}}
+QSpinBox::down-button, QDoubleSpinBox::down-button {{
+    subcontrol-origin: border;
+    subcontrol-position: bottom right;
+    width: 20px;
+    border: none;
+    border-left: 1px solid {BORDER};
+    border-bottom-right-radius: 8px;
+    background: transparent;
+}}
+QSpinBox::up-button:hover, QDoubleSpinBox::up-button:hover,
+QSpinBox::down-button:hover, QDoubleSpinBox::down-button:hover {{
+    background: {ACCENT_SOFT};
+}}
+QSpinBox::up-arrow, QDoubleSpinBox::up-arrow {{
+    image: url("{_CHEVRON_UP}");
+    width: 8px;
+    height: 8px;
+}}
+QSpinBox::down-arrow, QDoubleSpinBox::down-arrow {{
+    image: url("{_CHEVRON_DOWN}");
+    width: 8px;
+    height: 8px;
+}}
+
+/* Чекбоксы -------------------------------------------------------------- */
+QCheckBox {{
+    font-size: 9pt;
+    spacing: 8px;
+    color: {TEXT};
+    background: transparent;
+}}
+QCheckBox::indicator {{
+    width: 17px;
+    height: 17px;
+    border: 1.5px solid {BORDER_STRONG};
+    border-radius: 5px;
+    background: {SURFACE};
+}}
+QCheckBox::indicator:hover {{ border-color: {ACCENT_LIGHT}; }}
+QCheckBox::indicator:checked {{
+    background-color: {ACCENT};
+    border-color: {ACCENT};
+    image: url("{_CHECK}");
+}}
+
+/* Таблицы --------------------------------------------------------------- */
+QTableWidget {{
+    background: {SURFACE};
+    border: 1px solid {BORDER};
+    border-radius: 10px;
+    gridline-color: transparent;
+    alternate-background-color: #F8FAFD;
+    selection-background-color: {ACCENT_SOFT};
+    selection-color: {TEXT};
+    font-size: 8.5pt;
+}}
+QTableWidget::item {{
+    padding: 3px 8px;
+    border: none;
+    border-bottom: 1px solid #EEF1F6;
+}}
+QTableWidget::item:selected {{
+    background: {ACCENT_SOFT};
+    color: {TEXT};
+}}
+QHeaderView::section {{
+    background: {SURFACE_ALT};
+    color: {TEXT_SECONDARY};
+    border: none;
+    border-bottom: 1px solid {BORDER};
+    border-right: 1px solid {BORDER};
+    padding: 5px 8px;
+    font-weight: 600;
+    font-size: 8.5pt;
+}}
+QTableCornerButton::section {{
+    background: {SURFACE_ALT};
+    border: none;
+}}
+
+/* Группы ---------------------------------------------------------------- */
+QGroupBox {{
+    background: #F8FAFD;
+    border: 1px solid {BORDER};
+    border-radius: 10px;
+    margin-top: 8px;
+    padding: 3px 7px 4px 7px;
+    font-size: 8.5pt;
+    font-weight: 600;
+    color: {TEXT_SECONDARY};
+}}
+QGroupBox::title {{
+    subcontrol-origin: margin;
+    subcontrol-position: top left;
+    left: 10px;
+    padding: 0 4px;
+    color: {TEXT_SECONDARY};
+    background: #F8FAFD;
+}}
+
+/* Изображения и журнал -------------------------------------------------- */
+QLabel#AspectImage {{
+    background: #F8FAFD;
+    border: 1px solid #E8ECF3;
+    border-radius: 8px;
+}}
+QPlainTextEdit#Log, QTextEdit#log {{
+    background: {SURFACE_ALT};
+    border: 1px solid {BORDER};
+    border-radius: 10px;
+    padding: 8px;
+    font-family: 'Cascadia Code', 'Consolas', 'Courier New';
+    font-size: 8.5pt;
+    color: {TEXT_SECONDARY};
+    selection-background-color: {ACCENT};
+    selection-color: #FFFFFF;
+}}
+QWidget#PipelineContent {{ background: transparent; }}
+
+/* Прокрутка ------------------------------------------------------------- */
+QScrollArea {{
+    border: none;
+    background: transparent;
+}}
+QScrollBar:vertical {{
+    background: transparent;
+    width: 10px;
+    margin: 2px;
+}}
+QScrollBar::handle:vertical {{
+    background: {BORDER_STRONG};
+    border-radius: 5px;
+    min-height: 36px;
+}}
+QScrollBar::handle:vertical:hover {{ background: {MUTED}; }}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0px; }}
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: transparent; }}
+QScrollBar:horizontal {{
+    background: transparent;
+    height: 10px;
+    margin: 2px;
+}}
+QScrollBar::handle:horizontal {{
+    background: {BORDER_STRONG};
+    border-radius: 5px;
+    min-width: 36px;
+}}
+QScrollBar::handle:horizontal:hover {{ background: {MUTED}; }}
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{ width: 0px; }}
+QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {{ background: transparent; }}
+"""
 
 
 def em(k: float = 1.0) -> int:
