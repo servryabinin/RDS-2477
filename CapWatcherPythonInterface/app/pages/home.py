@@ -128,7 +128,7 @@ class HomePage(QWidget):
         assignments_panel = SectionPanel("Управление инспекцией")
         self.assignments = AssignmentsPanel(CAMERAS)
         assignments_panel.body.addWidget(self.assignments, 1)
-        bottom_layout.addWidget(assignments_panel, 3)
+        bottom_layout.addWidget(assignments_panel, 1)
 
         right_layout.addWidget(bottom, 35)
 

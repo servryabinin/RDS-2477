@@ -551,7 +551,7 @@ class StatusTable(QTableWidget):
     @staticmethod
     def _make_item(text: str, color: str) -> QTableWidgetItem:
         item = QTableWidgetItem(text)
-        item.setTextAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
         item.setForeground(QColor(color))
         return item
 
@@ -705,10 +705,11 @@ class AssignmentsPanel(QWidget):
         self.stream_button.clicked.connect(self._toggle_streams)
         self.analysis_button.clicked.connect(self._toggle_analysis)
 
-        table = QTableWidget(len(cameras), 3)
+        table = QTableWidget(len(cameras), 4)
         table.setObjectName("AssignmentsTable")
-        table.setHorizontalHeaderLabels(["Рецепт", "Настройки", "Что выводить"])
-        table.setVerticalHeaderLabels(cameras)
+        table.setHorizontalHeaderLabels(
+            ["Камеры", "Рецепт", "Настройки", "Что выводить"]
+        )
         table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         table.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
         table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -719,30 +720,32 @@ class AssignmentsPanel(QWidget):
         table.setMinimumHeight(0)
 
         header = table.horizontalHeader()
-        for column in range(3):
+        for column in range(4):
             header.setSectionResizeMode(column, QHeaderView.ResizeMode.Stretch)
         header.setHighlightSections(False)
 
         vertical = table.verticalHeader()
-        vertical.setVisible(True)
+        vertical.setVisible(False)
         vertical.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        vertical.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-        vertical.setMinimumWidth(em(7.2))
-        vertical.setMaximumWidth(em(8.2))
         vertical.setMinimumSectionSize(em(1.4))
         vertical.setDefaultSectionSize(em(1.8))
 
-        for row in range(len(cameras)):
+        for row, camera in enumerate(cameras):
+            camera_item = QTableWidgetItem(camera)
+            camera_item.setTextAlignment(
+                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+            )
+            table.setItem(row, 0, camera_item)
             table.setCellWidget(
-                row, 0, self._combo_cell(["settings_1", "settings_2", "settings_3"])
+                row, 1, self._combo_cell(["settings_1", "settings_2", "settings_3"])
             )
             table.setCellWidget(
-                row, 1, self._combo_cell(
+                row, 2, self._combo_cell(
                     ["settings_1", "settings_2", "settings_3", "settings_4", "settings_5"]
                 )
             )
             table.setCellWidget(
-                row, 2, self._combo_cell(["Все", "Только OK", "Только NG"])
+                row, 3, self._combo_cell(["Все", "Только OK", "Только NG"])
             )
 
         layout.addWidget(table, 1)
