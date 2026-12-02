@@ -20,38 +20,24 @@ class CapContrast(Enum):
 class CapType(Enum):
     """Тип крышки и вариант обработки её контура."""
 
-    label: str
-    is_colored: bool
-    is_yellow: bool
-    is_green: bool
-
-    NOT_SELECTED = ("Не выбрано", False, False, False)
-    BLACK_OR_BROWN = ("Черная/цветная", False, False, False)
-    WHITE = ("Бесцветная (белая, серая и т.д.)", False, False, False)
-    COLORED = ("Цветная", True, False, False)
-    YELLOW = (CapContrast.LOW.label, True, True, False)
-    GREEN = (CapContrast.HIGH.label, True, False, True)
-
-    def __new__(
-        cls,
-        label: str,
-        is_colored: bool = False,
-        is_yellow: bool = False,
-        is_green: bool = False,
-    ) -> "CapType":
-        obj = object.__new__(cls)
-        obj._value_ = label
-        obj.label = label
-        obj.is_colored = is_colored
-        obj.is_yellow = is_yellow
-        obj.is_green = is_green
-        return obj
+    NOT_SELECTED = "Не выбрано"
+    BLACK_OR_BROWN = "Черная/цветная"
+    WHITE = "Бесцветная (белая, серая и т.д.)"
+    COLORED = "Цветная"
+    YELLOW = CapContrast.LOW.label
+    GREEN = CapContrast.HIGH.label
 
     @property
-    def is_black_or_brown(self) -> bool:
-        """Нужно ли использовать алгоритм для чёрных/коричневых крышек."""
-        return self is CapType.BLACK_OR_BROWN
+    def label(self) -> str:
+        """Текст для выпадающего списка."""
+        return self.value
 
+
+COLOR_CAP_TYPES: tuple[CapType, ...] = (
+    CapType.COLORED,
+    CapType.YELLOW,
+    CapType.GREEN,
+)
 
 CAP_TYPE_OPTIONS: tuple[CapType, ...] = (
     CapType.NOT_SELECTED,

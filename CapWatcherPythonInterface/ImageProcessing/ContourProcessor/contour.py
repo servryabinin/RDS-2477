@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 import cv2
 import numpy as np
 
-from .enums import CapType
+from .enums import COLOR_CAP_TYPES, CapType
 
 GREEN_THRESHOLD = 40
 
@@ -82,7 +82,7 @@ class CapContourUtils:
             return None
         if self.params.cap_type is CapType.NOT_SELECTED:
             return None
-        if self.params.cap_type.is_black_or_brown:
+        if self.params.cap_type is CapType.BLACK_OR_BROWN:
             return self._get_black_or_brown_contour(image)
         return self._get_color_cap_contour(image)
 
@@ -162,7 +162,7 @@ class CapContourUtils:
         cap_type: CapType,
     ) -> None:
         divisor = max(1, int(n_white))
-        if not cap_type.is_green:
+        if cap_type is not CapType.GREEN:
             scaled = (img.astype(np.uint16) * 255) // divisor
             img[:] = np.clip(scaled, 0, 255).astype(np.uint8)
         else:
@@ -173,16 +173,16 @@ class CapContourUtils:
                 green - ((blue + red) >> 1)
             ).clip(0, 255).astype(np.uint8)
 
-        if not cap_type.is_colored:
+        if cap_type not in COLOR_CAP_TYPES:
             return
 
         blue = img[:, :, 0].astype(np.int16)
         green = img[:, :, 1].astype(np.int16)
         red = img[:, :, 2].astype(np.int16)
 
-        if cap_type.is_green:
+        if cap_type is CapType.GREEN:
             img[:, :, 0] = np.where(green < GREEN_THRESHOLD, 0, 255).astype(np.uint8)
-        elif cap_type.is_yellow:
+        elif cap_type is CapType.YELLOW:
             img[:, :, 0] = ((3 * red + green) >> 2).clip(0, 255).astype(np.uint8)
         else:
             img[:, :, 0] = np.abs(

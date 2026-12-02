@@ -413,7 +413,7 @@ class RecipesPage(QWidget):
 
         cards = (
             self.black_stage_cards
-            if params.cap_type.is_black_or_brown
+            if params.cap_type is CapType.BLACK_OR_BROWN
             else self.color_stage_cards
         )
         for key, image in result.stages.items():
