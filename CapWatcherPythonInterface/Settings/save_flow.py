@@ -23,6 +23,13 @@ RECIPE_SETTINGS_KIND = SettingsKind(
     saved_message="Рецепт сохранен!",
 )
 
+DETECTOR_SETTINGS_KIND = SettingsKind(
+    title="Сохранение настроек детектора",
+    settings_label="Настройки детектора",
+    item_label="детектора",
+    saved_message="Настройки детектора сохранены!",
+)
+
 
 class SettingsSaveFlow:
     """Единый сценарий сохранения: подтверждение перезаписи и уведомление."""

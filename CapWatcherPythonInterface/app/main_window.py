@@ -35,6 +35,9 @@ class MainWindow(QMainWindow):
         self.detectors = DetectorsPage()
         self.settings = SettingsPage()
 
+        self.recipes.set_home(self.home)
+        self.detectors.set_home(self.home)
+
         self.tabs.addTab(self.home, "Главная")
         self.tabs.addTab(self.recipes, "Рецепты")
         self.tabs.addTab(self.detectors, "Детекторы")

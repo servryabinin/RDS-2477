@@ -11,7 +11,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from Settings import CAMERA_TYPES
+from Settings import (
+    CAMERA_TYPES,
+    CameraType,
+    DetectorSettingsRepository,
+    RecipeSettingsRepository,
+)
 
 from ..theme import em
 from ..widgets import (
@@ -130,6 +135,12 @@ class HomePage(QWidget):
         layout.addWidget(images_panel, 45)
         layout.addWidget(right, 55)
 
+        self.recipe_repo = RecipeSettingsRepository()
+        self.detector_repo = DetectorSettingsRepository()
+        self.recipe_repo.ensure()
+        self.detector_repo.ensure()
+        self.refresh_assignments()
+
         # Глобальные кнопки управляют всеми камерами.
         self.assignments.startAll.connect(self.start_all_streams)
         self.assignments.stopAll.connect(self.stop_all_streams)
@@ -190,3 +201,36 @@ class HomePage(QWidget):
     def disable_all_analysis(self) -> None:
         for tile in self.tiles:
             tile.set_analysis(False)
+
+    # ------------------------------------------------------------------
+    # Назначения рецептов/детекторов
+    # ------------------------------------------------------------------
+    def refresh_assignments(self) -> None:
+        for row, camera in enumerate(CAMERA_TYPES):
+            recipe_names = [r.name for r in self.recipe_repo.list_for_camera(camera)]
+            detector_names = [d.name for d in self.detector_repo.list_for_camera(camera)]
+            self.assignments.set_recipe_options(row, recipe_names)
+            self.assignments.set_detector_options(row, detector_names)
+
+    def get_selected_recipe_name(self, camera_type: CameraType) -> str | None:
+        try:
+            row = list(CAMERA_TYPES).index(camera_type)
+        except ValueError:
+            return None
+        return self.assignments.get_selected_recipe_name(row)
+
+    def get_selected_detector_name(self, camera_type: CameraType) -> str | None:
+        try:
+            row = list(CAMERA_TYPES).index(camera_type)
+        except ValueError:
+            return None
+        return self.assignments.get_selected_detector_name(row)
+
+    def get_selected_recipe(self, camera_type: CameraType):
+        name = self.get_selected_recipe_name(camera_type)
+        if not name:
+            return None
+        try:
+            return self.recipe_repo.load(camera_type, name)
+        except Exception:
+            return None

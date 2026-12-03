@@ -64,6 +64,7 @@ class RecipesPage(QWidget):
         self._suspend = False
         self._morph_size2 = 3
         self._last_dir = str(ASSETS_DIR)
+        self._home = None
         self.recipes = RecipeSettingsRepository()
         self.recipes.ensure()
         self._save_flow = SettingsSaveFlow(RECIPE_SETTINGS_KIND)
@@ -137,6 +138,9 @@ class RecipesPage(QWidget):
         self._ready = True
         self._sync_cap_type()
         self._refresh_recipe_combo()
+
+    def set_home(self, home) -> None:
+        self._home = home
 
     # ------------------------------------------------------------------
     # Левая колонка
@@ -550,6 +554,8 @@ class RecipesPage(QWidget):
             return
         self._save_flow.notify_saved(self)
         self._refresh_recipe_combo(select_name=settings.name)
+        if self._home is not None:
+            self._home.refresh_assignments()
 
     def _open_settings_folder(self) -> None:
         folder = self.recipes.ensure()

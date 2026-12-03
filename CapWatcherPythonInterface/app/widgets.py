@@ -732,11 +732,14 @@ class AssignmentsPanel(QWidget):
     stopAll = Signal()
     analysisAllOn = Signal()
     analysisAllOff = Signal()
+    selectionChanged = Signal()
 
     def __init__(self, cameras: list[str], parent=None) -> None:
         super().__init__(parent)
         self._streams_on = False
         self._analysis_on = False
+        self.recipe_combos: list[QComboBox] = []
+        self.detector_combos: list[QComboBox] = []
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -753,26 +756,26 @@ class AssignmentsPanel(QWidget):
         self.stream_button.clicked.connect(self._toggle_streams)
         self.analysis_button.clicked.connect(self._toggle_analysis)
 
-        table = QTableWidget(len(cameras), 4)
-        table.setObjectName("AssignmentsTable")
-        table.setHorizontalHeaderLabels(
-            ["Камеры", "Рецепт", "Настройки", "Что выводить"]
+        self.table = QTableWidget(len(cameras), 4)
+        self.table.setObjectName("AssignmentsTable")
+        self.table.setHorizontalHeaderLabels(
+            ["Камеры", "Рецепт", "Настройки детектора", "Что выводить"]
         )
-        table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        table.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
-        table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        table.setAlternatingRowColors(True)
-        table.setShowGrid(False)
-        table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        table.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        table.setMinimumHeight(0)
+        self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.table.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
+        self.table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.table.setAlternatingRowColors(True)
+        self.table.setShowGrid(False)
+        self.table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.table.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self.table.setMinimumHeight(0)
 
-        header = table.horizontalHeader()
+        header = self.table.horizontalHeader()
         for column in range(4):
             header.setSectionResizeMode(column, QHeaderView.ResizeMode.Stretch)
         header.setHighlightSections(False)
 
-        vertical = table.verticalHeader()
+        vertical = self.table.verticalHeader()
         vertical.setVisible(False)
         vertical.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         vertical.setMinimumSectionSize(em(1.4))
@@ -783,32 +786,81 @@ class AssignmentsPanel(QWidget):
             camera_item.setTextAlignment(
                 Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
             )
-            table.setItem(row, 0, camera_item)
-            table.setCellWidget(
-                row, 1, self._combo_cell(["settings_1", "settings_2", "settings_3"])
-            )
-            table.setCellWidget(
-                row, 2, self._combo_cell(
-                    ["settings_1", "settings_2", "settings_3", "settings_4", "settings_5"]
-                )
-            )
-            table.setCellWidget(
-                row, 3, self._combo_cell(["Все", "Только OK", "Только NG"])
+            self.table.setItem(row, 0, camera_item)
+
+            recipe_box = self._make_combo_cell()
+            recipe_box.currentIndexChanged.connect(lambda _i: self.selectionChanged.emit())
+            self.recipe_combos.append(recipe_box)
+            self.table.setCellWidget(row, 1, self._wrap_combo(recipe_box))
+
+            detector_box = self._make_combo_cell()
+            detector_box.currentIndexChanged.connect(lambda _i: self.selectionChanged.emit())
+            self.detector_combos.append(detector_box)
+            self.table.setCellWidget(row, 2, self._wrap_combo(detector_box))
+
+            self.table.setCellWidget(
+                row, 3, self._wrap_combo(self._make_combo(["Все", "Только OK", "Только NG"]))
             )
 
-        layout.addWidget(table, 1)
+        layout.addWidget(self.table, 1)
 
-    @staticmethod
-    def _combo_cell(options: list[str]) -> QWidget:
+    def _make_combo_cell(self) -> QComboBox:
+        return self._make_combo([])
+
+    def _make_combo(self, options: list[str]) -> QComboBox:
+        box = QComboBox()
+        box.addItems(options)
+        box.setMaximumHeight(em(1.8))
+        return box
+
+    def _wrap_combo(self, box: QComboBox) -> QWidget:
         holder = QWidget()
         holder.setObjectName("TableCell")
         cell = QHBoxLayout(holder)
         cell.setContentsMargins(em(0.3), em(0.1), em(0.3), em(0.1))
         cell.setSpacing(0)
-        box = combo(options)
-        box.setMaximumHeight(em(1.8))
         cell.addWidget(box)
         return holder
+
+    def set_recipe_options(self, row: int, names: list[str], selected: str | None = None) -> None:
+        if row < 0 or row >= len(self.recipe_combos):
+            return
+        box = self.recipe_combos[row]
+        current = selected if selected is not None else (box.currentText() if box.count() else "")
+        box.blockSignals(True)
+        box.clear()
+        box.addItems(names)
+        if current:
+            idx = box.findText(current)
+            if idx >= 0:
+                box.setCurrentIndex(idx)
+        box.blockSignals(False)
+
+    def set_detector_options(self, row: int, names: list[str], selected: str | None = None) -> None:
+        if row < 0 or row >= len(self.detector_combos):
+            return
+        box = self.detector_combos[row]
+        current = selected if selected is not None else (box.currentText() if box.count() else "")
+        box.blockSignals(True)
+        box.clear()
+        box.addItems(names)
+        if current:
+            idx = box.findText(current)
+            if idx >= 0:
+                box.setCurrentIndex(idx)
+        box.blockSignals(False)
+
+    def get_selected_recipe_name(self, row: int) -> str | None:
+        if row < 0 or row >= len(self.recipe_combos):
+            return None
+        box = self.recipe_combos[row]
+        return box.currentText() if box.count() else None
+
+    def get_selected_detector_name(self, row: int) -> str | None:
+        if row < 0 or row >= len(self.detector_combos):
+            return None
+        box = self.detector_combos[row]
+        return box.currentText() if box.count() else None
 
     def _toggle_streams(self) -> None:
         if self._streams_on:
