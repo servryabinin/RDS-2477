@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Mapping
 
+from ImageProcessing.ContourProcessor import CapType
 from ImageProcessing.DefectProcessor import (
     InclusionDefectSettings,
     ObloyDefectSettings,
@@ -95,9 +96,8 @@ class DetectorSettings:
             },
             "Underfill": {
                 "CapsColor": self.underfill.caps_color,
-                "DecolorizeBackground": self.underfill.decolorize_background,
-                "NormalizeBrightness": self.underfill.normalize_brightness,
-                "PreserveDetails": self.underfill.preserve_details,
+                "CapType": self.underfill.cap_type.name,
+                "GreenThreshold": self.underfill.green_threshold,
                 "CoefCapRadiusUnderFill": self.underfill.coef_cap_radius_under_fill,
                 "RectHeightCoef": self.underfill.rect_height_coef,
                 "InnerOffset": self.underfill.inner_offset,
@@ -153,9 +153,8 @@ class DetectorSettings:
             ),
             underfill=UnderfillDefectSettings(
                 caps_color=_int(underfill, "CapsColor", 128),
-                decolorize_background=_bool(underfill, "DecolorizeBackground", False),
-                normalize_brightness=_bool(underfill, "NormalizeBrightness", False),
-                preserve_details=_bool(underfill, "PreserveDetails", False),
+                cap_type=_cap_type_from_value(underfill.get("CapType", CapType.WHITE.name)),
+                green_threshold=_int(underfill, "GreenThreshold", 40),
                 coef_cap_radius_under_fill=_float(underfill, "CoefCapRadiusUnderFill", 0.8),
                 rect_height_coef=_float(underfill, "RectHeightCoef", 0.5),
                 inner_offset=_int(underfill, "InnerOffset", 5),
@@ -215,3 +214,16 @@ def _camera_type_from_dict(data: Mapping[str, Any]) -> CameraType:
         except ValueError:
             pass
     return CameraType.BOTTOM_CAMERA_1
+
+
+def _cap_type_from_value(value: Any) -> CapType:
+    if isinstance(value, CapType):
+        return value
+    if isinstance(value, str):
+        try:
+            return CapType[value]
+        except KeyError:
+            for cap_type in CapType:
+                if cap_type.value == value:
+                    return cap_type
+    return CapType.WHITE

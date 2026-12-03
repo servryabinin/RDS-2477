@@ -7,15 +7,16 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
+from ImageProcessing.ContourProcessor import CapContourUtils, CapType
+
 logger = logging.getLogger(__name__)
 
 
 @dataclass
 class UnderfillDefectSettings:
     caps_color: int = 128
-    decolorize_background: bool = False
-    normalize_brightness: bool = False
-    preserve_details: bool = False
+    cap_type: CapType = CapType.WHITE
+    green_threshold: int = 40
     coef_cap_radius_under_fill: float = 0.8
     rect_height_coef: float = 0.5
     inner_offset: int = 5
@@ -26,9 +27,8 @@ class UnderfillDefectSettings:
 class CapUnderfillDefectUtils:
     def __init__(self, settings: UnderfillDefectSettings) -> None:
         self._caps_color: int = 128
-        self._decolorize_background: bool = False
-        self._normalize_brightness: bool = False
-        self._preserve_details: bool = False
+        self._cap_type: CapType = CapType.WHITE
+        self._green_threshold: int = 40
 
         self._coef_cap_radius_under_fill: float = 0.8
         self._rect_height_coef: float = 0.5
@@ -40,9 +40,8 @@ class CapUnderfillDefectUtils:
         self._cos_table: np.ndarray | None = None
 
         self.set_caps_color(settings.caps_color)
-        self.set_decolorize_background(settings.decolorize_background)
-        self.set_normalize_brightness(settings.normalize_brightness)
-        self.set_preserve_details(settings.preserve_details)
+        self.set_cap_type(settings.cap_type)
+        self.set_green_threshold(settings.green_threshold)
         self.set_coef_cap_radius_under_fill(settings.coef_cap_radius_under_fill)
         self.set_rect_height_coef(settings.rect_height_coef)
         self.set_inner_offset(settings.inner_offset)
@@ -54,14 +53,11 @@ class CapUnderfillDefectUtils:
     def set_caps_color(self, value: int) -> None:
         self._caps_color = int(value)
 
-    def set_decolorize_background(self, value: bool) -> None:
-        self._decolorize_background = bool(value)
+    def set_cap_type(self, value: CapType) -> None:
+        self._cap_type = value if isinstance(value, CapType) else CapType.WHITE
 
-    def set_normalize_brightness(self, value: bool) -> None:
-        self._normalize_brightness = bool(value)
-
-    def set_preserve_details(self, value: bool) -> None:
-        self._preserve_details = bool(value)
+    def set_green_threshold(self, value: int) -> None:
+        self._green_threshold = max(0, min(255, int(value)))
 
     def set_coef_cap_radius_under_fill(self, value: float) -> None:
         self._coef_cap_radius_under_fill = float(value)
@@ -82,9 +78,8 @@ class CapUnderfillDefectUtils:
     def get_settings(self) -> UnderfillDefectSettings:
         return UnderfillDefectSettings(
             caps_color=self._caps_color,
-            decolorize_background=self._decolorize_background,
-            normalize_brightness=self._normalize_brightness,
-            preserve_details=self._preserve_details,
+            cap_type=self._cap_type,
+            green_threshold=self._green_threshold,
             coef_cap_radius_under_fill=self._coef_cap_radius_under_fill,
             rect_height_coef=self._rect_height_coef,
             inner_offset=self._inner_offset,
@@ -145,12 +140,11 @@ class CapUnderfillDefectUtils:
     def create_corrected_image(self, image: np.ndarray) -> np.ndarray:
         try:
             result = image.copy()
-            self.nonlinear_background_decolorization(
+            CapContourUtils.nonlinear_background_decolorization(
                 result,
                 self._caps_color,
-                self._decolorize_background,
-                self._normalize_brightness,
-                self._preserve_details,
+                self._cap_type,
+                self._green_threshold,
             )
             return result
         except Exception:
@@ -380,56 +374,6 @@ class CapUnderfillDefectUtils:
             + dx * dy * p4
         )
         return int(np.clip(round(interpolated), 0, 255))
-
-    @staticmethod
-    def nonlinear_background_decolorization(
-        img: np.ndarray,
-        caps_color: int,
-        decolorize_background: bool,
-        normalize_brightness: bool,
-        preserve_details: bool,
-    ) -> None:
-        """Порт вызова из C# Underfill.
-
-        В исходном C# метод находится в CapContourUtils и вызывается с
-        параметрами (capsColor, decolorizeBackground, normalizeBrightness,
-        preserveDetails). Реализация сохраняет совместимый интерфейс;
-        если в проекте появится каноническая версия, этот метод можно заменить.
-        """
-        if img is None or img.size == 0:
-            return
-
-        if img.ndim == 3 and img.shape[2] == 3:
-            n_white = max(1, int(caps_color))
-            scaled = (img.astype(np.uint16) * 255) // n_white
-            np.clip(scaled, 0, 255, out=scaled)
-            corrected = scaled.astype(np.uint8)
-
-            if decolorize_background:
-                gray = cv2.cvtColor(corrected, cv2.COLOR_BGR2GRAY)
-                corrected = cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR)
-
-            if normalize_brightness:
-                ycrcb = cv2.cvtColor(corrected, cv2.COLOR_BGR2YCrCb)
-                y, cr, cb = cv2.split(ycrcb)
-                if preserve_details:
-                    clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
-                    y = clahe.apply(y)
-                else:
-                    y = cv2.equalizeHist(y)
-                corrected = cv2.cvtColor(cv2.merge((y, cr, cb)), cv2.COLOR_YCrCb2BGR)
-
-            img[:] = corrected
-        elif img.ndim == 2:
-            n_white = max(1, int(caps_color))
-            scaled = (img.astype(np.uint16) * 255) // n_white
-            img[:] = np.clip(scaled, 0, 255).astype(np.uint8)
-            if normalize_brightness:
-                if preserve_details:
-                    clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
-                    img[:] = clahe.apply(img)
-                else:
-                    img[:] = cv2.equalizeHist(img)
 
     @staticmethod
     def _check_cancelled(token) -> None:
