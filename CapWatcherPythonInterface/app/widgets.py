@@ -374,6 +374,7 @@ class StageCard(QFrame):
         image_first: bool = False,
         params: list[tuple[str | None, QWidget]] | None = None,
         param_rows: int = 0,
+        params_widget: QWidget | None = None,
         min_width_em: float | None = None,
         pixmap: QPixmap | None = None,
         parent=None,
@@ -396,7 +397,9 @@ class StageCard(QFrame):
             layout.addWidget(self.title_label)
             layout.addWidget(self.image, 1)
 
-        if param_rows > 0:
+        if params_widget is not None:
+            layout.addWidget(params_widget)
+        elif param_rows > 0:
             layout.addWidget(self._build_params(params, param_rows))
         if min_width_em is not None:
             self.setMinimumWidth(em(min_width_em))
@@ -417,7 +420,10 @@ class StageCard(QFrame):
         for index, (label_text, widget) in enumerate(params):
             if label_text:
                 label = QLabel(label_text)
+                label.setWordWrap(True)
                 label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                if not isinstance(widget, QCheckBox):
+                    widget.setMaximumWidth(em(8))
                 grid.addWidget(label, index, 0)
                 grid.addWidget(widget, index, 1)
             else:

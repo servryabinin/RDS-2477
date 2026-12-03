@@ -3,15 +3,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor
+from PySide6.QtCore import Qt, QUrl
+from PySide6.QtGui import QColor, QDesktopServices
 from PySide6.QtWidgets import (
-    QCheckBox,
+    QComboBox,
     QGridLayout,
     QHBoxLayout,
+    QHeaderView,
     QLabel,
     QLineEdit,
-    QScrollArea,
     QSizePolicy,
     QTabWidget,
     QTableWidget,
@@ -20,23 +20,21 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from Settings import CAMERA_TYPES
+from Settings import CAMERA_TYPES, DETECTOR_SETTINGS_FOLDER
 
 from ..assets import AspectImage, load_pixmap
 from ..theme import OK_COLOR, em
 from ..widgets import (
     PageTopBar,
     SectionPanel,
+    StageCard,
     button,
     caption,
     checkbox,
     combo,
     dspin,
-    muted,
     spin,
 )
-
-CAMERAS = [camera.label for camera in CAMERA_TYPES]
 
 DEFECTS = ["Овальность", "Вкрапления", "Непрокрас", "Облой", "Недолив"]
 
@@ -63,14 +61,33 @@ class DetectorsPage(QWidget):
         # ------------------------------------------------------------------
         top = PageTopBar("Настройка детекторов дефектов по камерам")
         top.controls.addWidget(QLabel("Камера:"))
-        top.controls.addWidget(combo(CAMERAS))
+
+        self.camera_combo = QComboBox()
+        self.camera_combo.setObjectName("WhiteCombo")
+        for camera in CAMERA_TYPES:
+            self.camera_combo.addItem(camera.label, camera)
+        self.camera_combo.setMinimumWidth(em(11))
+        top.controls.addWidget(self.camera_combo)
+
         top.controls.addWidget(QLabel("Настройки детектора:"))
-        top.controls.addWidget(combo(["settings_1", "settings_2", "settings_3"]))
+        self.detector_combo = QComboBox()
+        self.detector_combo.setObjectName("WhiteCombo")
+        self.detector_combo.addItems(["settings_1", "settings_2", "settings_3"])
+        self.detector_combo.setMinimumWidth(em(11))
+        top.controls.addWidget(self.detector_combo)
+
         top.controls.addWidget(QLabel("Название:"))
-        name = QLineEdit("Стандартные настройки")
-        top.controls.addWidget(name, 1)
+        self.name_edit = QLineEdit("Стандартные настройки")
+        self.name_edit.setMinimumWidth(em(16))
+        self.name_edit.setMaximumWidth(em(30))
+        top.controls.addWidget(self.name_edit)
+
         top.controls.addWidget(button("Сохранить"))
-        top.controls.addWidget(muted("Готов"))
+
+        open_button = button("Открыть", "secondary")
+        open_button.clicked.connect(self._open_settings_folder)
+        top.controls.addWidget(open_button)
+        top.controls.addStretch(1)
         root.addWidget(top)
 
         # ------------------------------------------------------------------
@@ -84,6 +101,12 @@ class DetectorsPage(QWidget):
         content.addWidget(self._build_test_panel(), 50)
         content.addWidget(self._build_result_panel(), 25)
         root.addLayout(content, 1)
+
+    def _open_settings_folder(self) -> None:
+        DETECTOR_SETTINGS_FOLDER.mkdir(parents=True, exist_ok=True)
+        QDesktopServices.openUrl(
+            QUrl.fromLocalFile(str(DETECTOR_SETTINGS_FOLDER))
+        )
 
     # ------------------------------------------------------------------
     # Левая колонка
@@ -127,70 +150,69 @@ class DetectorsPage(QWidget):
         return panel
 
     def _pipeline_page(self, stages: list[Stage]) -> QWidget:
-        """Горизонтальный конвейер: картинки, подписи и параметры этапов."""
+        """Сетка этапов: все блоки одного размера, до двух рядов."""
         content = QWidget()
         content.setObjectName("PipelineContent")
         grid = QGridLayout(content)
         grid.setContentsMargins(em(0.2), em(0.2), em(0.2), em(0.2))
-        grid.setHorizontalSpacing(em(0.3))
-        grid.setVerticalSpacing(em(0.2))
-        grid.setRowStretch(0, 0)
-        grid.setRowMinimumHeight(0, em(15))
-        grid.setRowStretch(3, 1)
+        grid.setHorizontalSpacing(em(0.45))
+        grid.setVerticalSpacing(em(0.45))
 
-        for column, stage in enumerate(stages):
-            image = AspectImage(load_pixmap(stage.image)) if stage.image else AspectImage()
-            grid.addWidget(image, 0, column)
-            grid.addWidget(caption(stage.title), 1, column)
-            grid.addWidget(self._params_widget(stage), 2, column)
-            grid.setColumnMinimumWidth(column, em(18.75))
-            grid.setColumnStretch(column, 0)
+        # Две строки заполняют панель, а число столбцов растёт только
+        # при большом количестве этапов.
+        columns = max(4, (len(stages) + 1) // 2)
+        rows = max(2, (len(stages) + columns - 1) // columns)
 
-        # Свободная колонка забирает лишнюю ширину, этапы остаются фиксированными.
-        grid.setColumnStretch(len(stages), 1)
+        for index, stage in enumerate(stages):
+            pixmap = load_pixmap(stage.image) if stage.image else None
+            card = StageCard(
+                stage.title,
+                pixmap=pixmap,
+                params_widget=self._params_widget(stage),
+            )
+            grid.addWidget(card, index // columns, index % columns)
 
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
-        scroll.setWidget(content)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-        scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-        return scroll
+        for column in range(columns):
+            grid.setColumnStretch(column, 1)
+        for row in range(rows):
+            grid.setRowStretch(row, 1)
+        return content
 
     @staticmethod
     def _params_widget(stage: Stage) -> QWidget:
         host = QWidget()
-        grid = QGridLayout(host)
-        grid.setContentsMargins(0, 0, 0, 0)
-        grid.setHorizontalSpacing(em(0.35))
-        grid.setVerticalSpacing(em(0.25))
-        grid.setColumnStretch(1, 1)
+        layout = QVBoxLayout(host)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(em(0.15))
 
         if stage.result is not None:
             result = QLabel(stage.result)
             result.setObjectName("ResultBig")
             result.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            result.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-            grid.addWidget(result, 0, 0, 1, 2)
+            result.setSizePolicy(
+                QSizePolicy.Policy.Expanding,
+                QSizePolicy.Policy.Expanding,
+            )
+            layout.addWidget(result, 1)
             return host
 
-        for row, (label_text, widget) in enumerate(stage.params):
+        for label_text, widget in stage.params:
             if label_text:
                 label = QLabel(label_text)
                 label.setObjectName("ParamLabel")
-                label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                label.setAlignment(
+                    Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+                )
                 label.setWordWrap(True)
-                if not isinstance(widget, QCheckBox):
-                    widget.setMaximumWidth(em(8))
-                grid.addWidget(label, row, 0)
-                grid.addWidget(widget, row, 1)
-            else:
-                widget.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-                grid.addWidget(widget, row, 0, 1, 2, Qt.AlignmentFlag.AlignHCenter)
+                layout.addWidget(label)
+            widget.setSizePolicy(
+                QSizePolicy.Policy.Expanding,
+                QSizePolicy.Policy.Fixed,
+            )
+            layout.addWidget(widget)
 
-        # Свободное место уходит вниз, поэтому поля всех этапов
-        # выровнены по верхнему краю независимо от их количества.
-        grid.setRowStretch(len(stage.params), 1)
+        # Параметры прижаты к верху, а свободная высота остаётся у картинки.
+        layout.addStretch(1)
         return host
 
     # ------------------------------------------------------------------
@@ -320,16 +342,33 @@ class DetectorsPage(QWidget):
         panel.body.addWidget(caption("Финальный результат"))
         panel.body.addWidget(AspectImage(), 1)
 
+        panel.body.addWidget(caption("Обнаруженные дефекты"))
         table = QTableWidget(len(DEFECTS), 2)
+        table.setObjectName("ResultsTable")
         table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         table.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
         table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         table.setAlternatingRowColors(True)
-        table.verticalHeader().setVisible(False)
-        table.horizontalHeader().setVisible(False)
+        table.setShowGrid(False)
+        table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        table.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
+        table.setSizePolicy(
+            QSizePolicy.Policy.Expanding,
+            QSizePolicy.Policy.Expanding,
+        )
+        table.setMinimumHeight(0)
+
         header = table.horizontalHeader()
-        header.setSectionResizeMode(0, header.ResizeMode.Stretch)
-        header.setSectionResizeMode(1, header.ResizeMode.ResizeToContents)
+        header.setVisible(False)
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+
+        vertical = table.verticalHeader()
+        vertical.setVisible(False)
+        vertical.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        vertical.setMinimumSectionSize(em(0.8))
 
         for row, defect in enumerate(DEFECTS):
             table.setItem(row, 0, QTableWidgetItem(defect))
@@ -338,5 +377,5 @@ class DetectorsPage(QWidget):
             status.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             table.setItem(row, 1, status)
 
-        panel.body.addWidget(table)
+        panel.body.addWidget(table, 1)
         return panel

@@ -9,10 +9,8 @@ from ImageProcessing.ContourProcessor.contour import CapRecipeParams
 from ImageProcessing.ContourProcessor.enums import CapType
 
 from .camera import CameraType
+from .folders import RECIPE_SETTINGS_FOLDER
 from .json_store import JsonSettingsStore, sanitize_file_stem
-
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-RECIPE_SETTINGS_FOLDER = PROJECT_ROOT / "RecipeSettingsFolder"
 
 
 @dataclass
