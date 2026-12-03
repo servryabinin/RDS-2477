@@ -309,6 +309,13 @@ class DetectorsPage(QWidget):
         table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         table.setAlternatingRowColors(True)
         table.setShowGrid(True)
+        table.setStyleSheet("""
+            QTableWidget#ResultsTable {
+                background-color: white;
+                alternate-background-color: white;
+                gridline-color: #DCE3EA;
+            }
+        """)
         table.setWordWrap(True)
 
         table.setVerticalScrollBarPolicy(
@@ -521,7 +528,7 @@ class DetectorsPage(QWidget):
         table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         table.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
         table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        table.setAlternatingRowColors(True)
+        table.setAlternatingRowColors(False)
         table.setShowGrid(False)
         table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         table.setHorizontalScrollBarPolicy(
