@@ -83,7 +83,7 @@ def spin(value: int = 0, minimum: int = 0, maximum: int = 65535) -> QSpinBox:
     box = QSpinBox()
     box.setRange(minimum, maximum)
     box.setValue(value)
-    box.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    box.setAlignment(Qt.AlignmentFlag.AlignLeft)
     return box
 
 
@@ -94,7 +94,7 @@ def dspin(value: float, minimum: float = 0.0, maximum: float = 1000.0,
     box.setDecimals(decimals)
     box.setSingleStep(step)
     box.setValue(value)
-    box.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    box.setAlignment(Qt.AlignmentFlag.AlignLeft)
     return box
 
 
@@ -407,15 +407,29 @@ class StageCard(QFrame):
 
         if params_widget is not None:
             if params_scroll:
+                params_widget.setMinimumWidth(0)
+                params_widget.setSizePolicy(
+                    QSizePolicy.Policy.Ignored,
+                    QSizePolicy.Policy.Preferred
+                )
+
                 area = QScrollArea()
                 area.setWidgetResizable(True)
                 area.setFrameShape(QScrollArea.Shape.NoFrame)
+
+                area.setMinimumWidth(0)
+                area.setSizePolicy(
+                    QSizePolicy.Policy.Ignored,
+                    QSizePolicy.Policy.Expanding
+                )
+
                 area.setHorizontalScrollBarPolicy(
                     Qt.ScrollBarPolicy.ScrollBarAlwaysOff
                 )
                 area.setVerticalScrollBarPolicy(
                     Qt.ScrollBarPolicy.ScrollBarAsNeeded
                 )
+
                 area.setWidget(params_widget)
                 self.params_scroll_area = area
                 layout.addWidget(area, 1)

@@ -49,11 +49,7 @@ class Stage:
 
 
 class StageStrip(QScrollArea):
-    """Одна строка карточек этапов с горизонтальной прокруткой.
-
-    Пикчер-бокс занимает 2/3 ширины и высоты видимой панели. Параметры
-    находятся под картинкой и при нехватке места прокручиваются вертикально.
-    """
+    """Одна строка карточек этапов с горизонтальной прокруткой."""
 
     def __init__(self, cards: list[StageCard], parent=None) -> None:
         super().__init__(parent)
@@ -73,11 +69,11 @@ class StageStrip(QScrollArea):
         layout.addStretch(1)
         self.setWidget(content)
 
-    def resizeEvent(self, event) -> None:  # noqa: N802 (Qt API)
+    def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         self._sync_sizes()
 
-    def showEvent(self, event) -> None:  # noqa: N802 (Qt API)
+    def showEvent(self, event) -> None:
         super().showEvent(event)
         self._sync_sizes()
 
@@ -87,27 +83,57 @@ class StageStrip(QScrollArea):
 
         panel_width = self.viewport().width()
         panel_height = self.viewport().height()
+
         if panel_width <= 1 or panel_height <= 1:
             return
 
         content = self.widget()
         if content is None or content.layout() is None:
             return
-        content_margins = content.layout().contentsMargins()
+
+        layout = content.layout()
+        content_margins = layout.contentsMargins()
+
         card_layout = self._cards[0].layout()
         card_margins = card_layout.contentsMargins()
 
+        spacing = layout.spacing()
+        cards_count = len(self._cards)
+
+        # Возвращаем прежнюю широкую карточку.
+        min_card_width = em(15)
         image_width = max(1, round(panel_width * 2 / 3))
+
+        card_width = max(
+            min_card_width,
+            image_width + card_margins.left() + card_margins.right()
+        )
+
+        # Размер изображения.
         image_height = max(1, round(panel_height * 2 / 3))
-        card_width = image_width + card_margins.left() + card_margins.right()
+
+        # Высота карточки.
         card_height = max(
             1,
-            panel_height - content_margins.top() - content_margins.bottom(),
+            panel_height
+            - content_margins.top()
+            - content_margins.bottom()
         )
 
         for card in self._cards:
             card.setFixedSize(card_width, card_height)
             card.set_image_size(image_width, image_height)
+
+        # Полная ширина всех карточек с учётом промежутков.
+        total_width = (
+            content_margins.left()
+            + content_margins.right()
+            + cards_count * card_width
+            + (cards_count - 1) * spacing
+        )
+
+        content.setMinimumWidth(total_width)
+
 
 
 class DetectorsPage(QWidget):
@@ -228,56 +254,129 @@ class DetectorsPage(QWidget):
     @staticmethod
     def _params_widget(stage: Stage) -> QWidget:
         host = QWidget()
-        layout = QGridLayout(host)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setHorizontalSpacing(em(0.45))
-        layout.setVerticalSpacing(em(0.3))
-        layout.setColumnStretch(0, 1)
+        host.setStyleSheet("background: white;")
+        host.setMinimumWidth(0)
+        host.setSizePolicy(
+            QSizePolicy.Policy.Ignored,
+            QSizePolicy.Policy.Preferred,
+        )
 
+        layout = QVBoxLayout(host)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+
+        # Карточка результата ("Итог").
         if stage.result is not None:
             result = QLabel(stage.result)
             result.setObjectName("ResultBig")
             result.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            result.setMinimumWidth(0)
             result.setSizePolicy(
-                QSizePolicy.Policy.Expanding,
+                QSizePolicy.Policy.Ignored,
                 QSizePolicy.Policy.Expanding,
             )
-            layout.addWidget(result, 0, 0, 1, 2)
-            layout.setRowStretch(0, 1)
+
+            layout.addWidget(result, 1)
             return host
 
-        for row, (label_text, widget) in enumerate(stage.params):
-            if label_text:
-                label = QLabel(label_text)
-                label.setObjectName("ParamLabel")
-                label.setAlignment(
-                    Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
-                )
-                label.setWordWrap(True)
-                layout.addWidget(label, row, 0)
-                widget.setMaximumWidth(em(12))
-                widget.setSizePolicy(
-                    QSizePolicy.Policy.Expanding,
-                    QSizePolicy.Policy.Fixed,
-                )
-                layout.addWidget(widget, row, 1)
-            else:
-                widget.setSizePolicy(
-                    QSizePolicy.Policy.Expanding,
-                    QSizePolicy.Policy.Fixed,
-                )
-                layout.addWidget(
-                    widget,
-                    row,
-                    0,
-                    1,
-                    2,
-                    Qt.AlignmentFlag.AlignLeft,
-                )
+        # Если параметров нет, таблицу не создаём.
+        if not stage.params:
+            layout.addStretch(1)
+            return host
 
-        # Параметры прижаты к верху, а свободная высота остаётся у картинки.
-        layout.setRowStretch(len(stage.params), 1)
+        rows = len(stage.params)
+
+        table = QTableWidget(rows, 2)
+        table.setObjectName("ResultsTable")
+        table.setHorizontalHeaderLabels([
+            "Тип параметра",
+            "Значения параметра",
+        ])
+
+        # Ограничиваем влияние таблицы на ширину карточки.
+        table.setMinimumWidth(0)
+        table.setSizePolicy(
+            QSizePolicy.Policy.Ignored,
+            QSizePolicy.Policy.Fixed,
+        )
+
+        table.setEditTriggers(
+            QTableWidget.EditTrigger.NoEditTriggers
+        )
+        table.setSelectionMode(
+            QTableWidget.SelectionMode.NoSelection
+        )
+        table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        table.setAlternatingRowColors(True)
+        table.setShowGrid(True)
+        table.setWordWrap(True)
+
+        table.setVerticalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
+        table.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
+
+        header = table.horizontalHeader()
+        header.setVisible(True)
+        header.setHighlightSections(False)
+
+        # Колонки занимают доступную ширину таблицы.
+        header.setSectionResizeMode(
+            0, QHeaderView.ResizeMode.Stretch
+        )
+        header.setSectionResizeMode(
+            1, QHeaderView.ResizeMode.Stretch
+        )
+
+        vertical = table.verticalHeader()
+        vertical.setVisible(False)
+        vertical.setSectionResizeMode(
+            QHeaderView.ResizeMode.Fixed
+        )
+
+        row_height = em(2.2)
+        vertical.setDefaultSectionSize(row_height)
+
+        for row, (label_text, widget) in enumerate(stage.params):
+            type_item = QTableWidgetItem(
+                label_text if label_text else ""
+            )
+            type_item.setTextAlignment(
+                Qt.AlignmentFlag.AlignLeft
+                | Qt.AlignmentFlag.AlignVCenter
+            )
+            type_item.setFlags(
+                type_item.flags()
+                & ~Qt.ItemFlag.ItemIsEditable
+            )
+
+            table.setItem(row, 0, type_item)
+
+            # Виджет значения параметра.
+            widget.setMinimumWidth(0)
+            widget.setSizePolicy(
+                QSizePolicy.Policy.Ignored,
+                QSizePolicy.Policy.Preferred,
+            )
+
+            table.setCellWidget(row, 1, widget)
+
+        # Высота таблицы.
+        header_height = em(1.8)
+        table_height = (
+            header_height
+            + rows * row_height
+            + em(0.4)
+        )
+        table.setFixedHeight(table_height)
+
+        layout.addWidget(table)
+        layout.addStretch(1)
+
         return host
+
 
     # ------------------------------------------------------------------
     # Описание этапов по дефектам
@@ -412,7 +511,7 @@ class DetectorsPage(QWidget):
         title = QLabel("Обнаруженные дефекты")
         title.setObjectName("SectionTitle")
         title.setAlignment(
-            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
         )
         header_row.addWidget(title)
         panel.body.addLayout(header_row)

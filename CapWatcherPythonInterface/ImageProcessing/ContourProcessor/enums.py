@@ -21,7 +21,7 @@ class CapType(Enum):
     """Тип крышки и вариант обработки её контура."""
 
     NOT_SELECTED = "Не выбрано"
-    BLACK_OR_BROWN = "Черная/цветная"
+    BLACK_OR_BROWN = "Черная/коричневая"
     WHITE = "Бесцветная (белая, серая и т.д.)"
     COLORED = "Цветная"
     YELLOW = CapContrast.LOW.label
