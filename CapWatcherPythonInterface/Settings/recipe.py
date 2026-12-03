@@ -120,6 +120,10 @@ class RecipeSettingsRepository:
     def save(self, settings: RecipeSettings) -> Path:
         return self.store.save(self.file_stem(settings), settings.to_dict())
 
+    def exists(self, camera_type: CameraType, name: str) -> bool:
+        stem = sanitize_file_stem(f"{camera_type.code}_{name.strip()}")
+        return self.store.exists(stem)
+
     def load(self, camera_type: CameraType, name: str) -> RecipeSettings:
         stem = sanitize_file_stem(f"{camera_type.code}_{name.strip()}")
         return RecipeSettings.from_dict(self.store.load(stem))

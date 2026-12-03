@@ -32,7 +32,14 @@ from ImageProcessing.ContourProcessor import (
     resolve_cap_type,
     split_cap_type,
 )
-from Settings import CAMERA_TYPES, CameraType, RecipeSettings, RecipeSettingsRepository
+from Settings import (
+    CAMERA_TYPES,
+    RECIPE_SETTINGS_KIND,
+    CameraType,
+    RecipeSettings,
+    RecipeSettingsRepository,
+    SettingsSaveFlow,
+)
 
 from ..assets import ASSETS_DIR, AspectImage, load_pixmap, pixmap_from_array
 from ..theme import em
@@ -59,6 +66,7 @@ class RecipesPage(QWidget):
         self._last_dir = str(ASSETS_DIR)
         self.recipes = RecipeSettingsRepository()
         self.recipes.ensure()
+        self._save_flow = SettingsSaveFlow(RECIPE_SETTINGS_KIND)
         self.source_bgr = self._read_image(ASSETS_DIR / "bottom.jpg")
 
         root = QVBoxLayout(self)
@@ -88,8 +96,8 @@ class RecipesPage(QWidget):
 
         top.controls.addWidget(QLabel("Название:"))
         self.name_edit = QLineEdit("Крышка белая 28мм")
-        self.name_edit.setMinimumWidth(em(8))
-        self.name_edit.setMaximumWidth(em(15))
+        self.name_edit.setMinimumWidth(em(16))
+        self.name_edit.setMaximumWidth(em(30))
         top.controls.addWidget(self.name_edit)
 
         save_button = button("Сохранить")
@@ -521,19 +529,26 @@ class RecipesPage(QWidget):
         if not settings.name:
             QMessageBox.warning(
                 self,
-                "Сохранение рецепта",
+                self._save_flow.kind.title,
                 "Введите название рецепта.",
             )
             return
+        if self.recipes.exists(settings.camera_type, settings.name):
+            if not self._save_flow.confirm_overwrite(
+                self,
+                settings.camera_type.label,
+            ):
+                return
         try:
             self.recipes.save(settings)
         except OSError as exc:
             QMessageBox.critical(
                 self,
-                "Сохранение рецепта",
+                self._save_flow.kind.title,
                 f"Не удалось сохранить рецепт:\n{exc}",
             )
             return
+        self._save_flow.notify_saved(self)
         self._refresh_recipe_combo(select_name=settings.name)
 
     def _open_settings_folder(self) -> None:

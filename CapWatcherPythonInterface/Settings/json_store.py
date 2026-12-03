@@ -49,6 +49,9 @@ class JsonSettingsStore:
             raise ValueError(f"Ожидался JSON-объект в файле {path.name}")
         return data
 
+    def exists(self, file_stem: str) -> bool:
+        return self.path_for(file_stem).is_file()
+
     def list_stems(self, prefix: str | None = None) -> list[str]:
         if not self.folder.exists():
             return []
