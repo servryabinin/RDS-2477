@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QLayout,
     QLineEdit,
     QPushButton,
+    QScrollArea,
     QSizePolicy,
     QSpinBox,
     QStyle,
@@ -365,6 +366,7 @@ class StageCard(QFrame):
 
     param_rows задаёт одинаковую высоту блока параметров для всех карточек
     ряда — картинки выравниваются независимо от числа полей.
+    params_scroll помещает параметры в собственную вертикальную прокрутку.
     """
 
     def __init__(
@@ -375,6 +377,7 @@ class StageCard(QFrame):
         params: list[tuple[str | None, QWidget]] | None = None,
         param_rows: int = 0,
         params_widget: QWidget | None = None,
+        params_scroll: bool = False,
         min_width_em: float | None = None,
         min_image_height_em: float | None = None,
         pixmap: QPixmap | None = None,
@@ -393,6 +396,7 @@ class StageCard(QFrame):
         if min_image_height_em is not None:
             self.image.setMinimumHeight(em(min_image_height_em))
         self.params_widget = params_widget
+        self.params_scroll_area = None
 
         if image_first:
             layout.addWidget(self.image, 1)
@@ -402,11 +406,28 @@ class StageCard(QFrame):
             layout.addWidget(self.image, 1)
 
         if params_widget is not None:
-            layout.addWidget(params_widget)
+            if params_scroll:
+                area = QScrollArea()
+                area.setWidgetResizable(True)
+                area.setFrameShape(QScrollArea.Shape.NoFrame)
+                area.setHorizontalScrollBarPolicy(
+                    Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+                )
+                area.setVerticalScrollBarPolicy(
+                    Qt.ScrollBarPolicy.ScrollBarAsNeeded
+                )
+                area.setWidget(params_widget)
+                self.params_scroll_area = area
+                layout.addWidget(area, 1)
+            else:
+                layout.addWidget(params_widget)
         elif param_rows > 0:
             layout.addWidget(self._build_params(params, param_rows))
         if min_width_em is not None:
             self.setMinimumWidth(em(min_width_em))
+
+    def set_image_size(self, width: int, height: int) -> None:
+        self.image.setFixedSize(max(1, width), max(1, height))
 
     def set_title(self, text: str) -> None:
         self.title_label.setText(text)

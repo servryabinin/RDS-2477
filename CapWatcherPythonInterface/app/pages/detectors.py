@@ -48,101 +48,66 @@ class Stage:
     image: str | None = None
 
 
-class StageGrid(QWidget):
-    """Сетка карточек этапов с выровненными подписями и параметрами.
+class StageStrip(QScrollArea):
+    """Одна строка карточек этапов с горизонтальной прокруткой.
 
-    Высота подписи и блока параметров одинакова у всех карточек одной
-    вкладки, поэтому картинки всегда одного размера.
+    Пикчер-бокс занимает 2/3 ширины и высоты видимой панели. Параметры
+    находятся под картинкой и при нехватке места прокручиваются вертикально.
     """
 
-    def __init__(
-        self,
-        cards: list[StageCard],
-        columns: int,
-        rows: int,
-        parent=None,
-    ) -> None:
+    def __init__(self, cards: list[StageCard], parent=None) -> None:
         super().__init__(parent)
-        self.setObjectName("PipelineContent")
         self._cards = cards
-        self._equalizing = False
+        self.setWidgetResizable(True)
+        self.setFrameShape(QScrollArea.Shape.NoFrame)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
 
-        grid = QGridLayout(self)
-        grid.setContentsMargins(em(0.2), em(0.2), em(0.2), em(0.2))
-        grid.setHorizontalSpacing(em(0.45))
-        grid.setVerticalSpacing(em(0.45))
-
-        for index, card in enumerate(cards):
-            card.setSizePolicy(
-                QSizePolicy.Policy.Ignored,
-                QSizePolicy.Policy.Expanding,
-            )
-            grid.addWidget(card, index // columns, index % columns)
-
-        # Пустые ячейки удерживают одинаковое число столбцов во всех вкладках.
-        for index in range(len(cards), columns * rows):
-            placeholder = QWidget()
-            placeholder.setSizePolicy(
-                QSizePolicy.Policy.Ignored,
-                QSizePolicy.Policy.Ignored,
-            )
-            grid.addWidget(placeholder, index // columns, index % columns)
-
-        for column in range(columns):
-            grid.setColumnStretch(column, 1)
-        for row in range(rows):
-            grid.setRowStretch(row, 1)
+        content = QWidget()
+        content.setObjectName("PipelineContent")
+        layout = QHBoxLayout(content)
+        layout.setContentsMargins(em(0.2), em(0.2), em(0.2), em(0.2))
+        layout.setSpacing(em(0.45))
+        for card in cards:
+            layout.addWidget(card, 0)
+        layout.addStretch(1)
+        self.setWidget(content)
 
     def resizeEvent(self, event) -> None:  # noqa: N802 (Qt API)
         super().resizeEvent(event)
-        self._equalize()
+        self._sync_sizes()
 
     def showEvent(self, event) -> None:  # noqa: N802 (Qt API)
         super().showEvent(event)
-        self._equalize()
+        self._sync_sizes()
 
-    def _equalize(self) -> None:
-        if self._equalizing or not self._cards:
+    def _sync_sizes(self) -> None:
+        if not self._cards:
             return
-        self._equalizing = True
-        try:
-            card = self._cards[0]
-            width = card.width()
-            if width <= 1:
-                return
-            inner_width = max(
-                1,
-                width
-                - card.contentsMargins().left()
-                - card.contentsMargins().right(),
-            )
-            title_height = 0
-            params_height = 0
 
-            for item in self._cards:
-                title_height = max(
-                    title_height,
-                    self._required_height(item.title_label, inner_width),
-                )
-                if item.params_widget is not None:
-                    params_height = max(
-                        params_height,
-                        self._required_height(item.params_widget, inner_width),
-                    )
+        panel_width = self.viewport().width()
+        panel_height = self.viewport().height()
+        if panel_width <= 1 or panel_height <= 1:
+            return
 
-            for item in self._cards:
-                item.title_label.setFixedHeight(title_height)
-                if item.params_widget is not None:
-                    item.params_widget.setFixedHeight(params_height)
-        finally:
-            self._equalizing = False
+        content = self.widget()
+        if content is None or content.layout() is None:
+            return
+        content_margins = content.layout().contentsMargins()
+        card_layout = self._cards[0].layout()
+        card_margins = card_layout.contentsMargins()
 
-    @staticmethod
-    def _required_height(widget: QWidget, width: int) -> int:
-        height = widget.heightForWidth(width)
-        if height <= 0:
-            height = widget.sizeHint().height()
-        return max(height, widget.sizeHint().height())
+        image_width = max(1, round(panel_width * 2 / 3))
+        image_height = max(1, round(panel_height * 2 / 3))
+        card_width = image_width + card_margins.left() + card_margins.right()
+        card_height = max(
+            1,
+            panel_height - content_margins.top() - content_margins.bottom(),
+        )
+
+        for card in self._cards:
+            card.setFixedSize(card_width, card_height)
+            card.set_image_size(image_width, image_height)
 
 
 class DetectorsPage(QWidget):
@@ -248,37 +213,26 @@ class DetectorsPage(QWidget):
         return panel
 
     def _pipeline_page(self, stages: list[Stage]) -> QWidget:
-        """Сетка этапов: до двух рядов с вертикальной прокруткой при нехватке места."""
+        """Одна строка этапов с горизонтальной и вертикальной прокруткой."""
         cards = [
             StageCard(
                 stage.title,
                 pixmap=load_pixmap(stage.image) if stage.image else None,
                 params_widget=self._params_widget(stage),
-                min_image_height_em=6,
+                params_scroll=True,
             )
             for stage in stages
         ]
-
-        # Фиксированные четыре столбца дают одинаковый размер карточек
-        # и картинок на всех вкладках детекторов.
-        columns = 4
-        rows = max(2, (len(cards) + columns - 1) // columns)
-        content = StageGrid(cards, columns, rows)
-
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-        scroll.setWidget(content)
-        return scroll
+        return StageStrip(cards)
 
     @staticmethod
     def _params_widget(stage: Stage) -> QWidget:
         host = QWidget()
-        layout = QVBoxLayout(host)
+        layout = QGridLayout(host)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(em(0.15))
+        layout.setHorizontalSpacing(em(0.45))
+        layout.setVerticalSpacing(em(0.3))
+        layout.setColumnStretch(0, 1)
 
         if stage.result is not None:
             result = QLabel(stage.result)
@@ -288,10 +242,11 @@ class DetectorsPage(QWidget):
                 QSizePolicy.Policy.Expanding,
                 QSizePolicy.Policy.Expanding,
             )
-            layout.addWidget(result, 1)
+            layout.addWidget(result, 0, 0, 1, 2)
+            layout.setRowStretch(0, 1)
             return host
 
-        for label_text, widget in stage.params:
+        for row, (label_text, widget) in enumerate(stage.params):
             if label_text:
                 label = QLabel(label_text)
                 label.setObjectName("ParamLabel")
@@ -299,15 +254,29 @@ class DetectorsPage(QWidget):
                     Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
                 )
                 label.setWordWrap(True)
-                layout.addWidget(label)
-            widget.setSizePolicy(
-                QSizePolicy.Policy.Expanding,
-                QSizePolicy.Policy.Fixed,
-            )
-            layout.addWidget(widget)
+                layout.addWidget(label, row, 0)
+                widget.setMaximumWidth(em(12))
+                widget.setSizePolicy(
+                    QSizePolicy.Policy.Expanding,
+                    QSizePolicy.Policy.Fixed,
+                )
+                layout.addWidget(widget, row, 1)
+            else:
+                widget.setSizePolicy(
+                    QSizePolicy.Policy.Expanding,
+                    QSizePolicy.Policy.Fixed,
+                )
+                layout.addWidget(
+                    widget,
+                    row,
+                    0,
+                    1,
+                    2,
+                    Qt.AlignmentFlag.AlignLeft,
+                )
 
         # Параметры прижаты к верху, а свободная высота остаётся у картинки.
-        layout.addStretch(1)
+        layout.setRowStretch(len(stage.params), 1)
         return host
 
     # ------------------------------------------------------------------
