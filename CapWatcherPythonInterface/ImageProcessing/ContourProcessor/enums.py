@@ -62,3 +62,12 @@ def resolve_cap_type(cap_type: CapType, contrast: CapContrast) -> CapType:
     if contrast is CapContrast.HIGH:
         return CapType.GREEN
     return CapType.COLORED
+
+
+def split_cap_type(cap_type: CapType) -> tuple[CapType, CapContrast]:
+    """Разбирает сохранённый вариант обработки на тип и контраст для UI."""
+    if cap_type is CapType.YELLOW:
+        return CapType.COLORED, CapContrast.LOW
+    if cap_type is CapType.GREEN:
+        return CapType.COLORED, CapContrast.HIGH
+    return cap_type, CapContrast.NOT_SPECIFIED

@@ -11,6 +11,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from Settings import CAMERA_TYPES
+
 from ..theme import em
 from ..widgets import (
     AssignmentsPanel,
@@ -20,14 +22,7 @@ from ..widgets import (
     StatusTable,
 )
 
-CAMERAS = [
-    "Верхняя камера 1",
-    "Верхняя камера 2",
-    "Боковая камера 1",
-    "Боковая камера 2",
-    "Боковая камера 3",
-    "Боковая камера 4",
-]
+CAMERAS = [camera.label for camera in CAMERA_TYPES]
 
 # Верхние камеры смотрят на крышку сверху, боковые — сбоку.
 CAMERA_IMAGES = [

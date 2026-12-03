@@ -6,6 +6,7 @@ from .enums import (
     CapContrast,
     CapType,
     resolve_cap_type,
+    split_cap_type,
 )
 
 __all__ = [
@@ -17,4 +18,5 @@ __all__ = [
     "CapRecipeParams",
     "CapType",
     "resolve_cap_type",
+    "split_cap_type",
 ]

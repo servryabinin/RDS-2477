@@ -386,20 +386,23 @@ class StageCard(QFrame):
         layout.setContentsMargins(em(0.35), em(0.3), em(0.35), em(0.3))
         layout.setSpacing(em(0.25))
 
-        title_label = caption(title)
+        self.title_label = caption(title)
         self.image = AspectImage(pixmap) if pixmap is not None else AspectImage()
 
         if image_first:
             layout.addWidget(self.image, 1)
-            layout.addWidget(title_label)
+            layout.addWidget(self.title_label)
         else:
-            layout.addWidget(title_label)
+            layout.addWidget(self.title_label)
             layout.addWidget(self.image, 1)
 
         if param_rows > 0:
             layout.addWidget(self._build_params(params, param_rows))
         if min_width_em is not None:
             self.setMinimumWidth(em(min_width_em))
+
+    def set_title(self, text: str) -> None:
+        self.title_label.setText(text)
 
     @staticmethod
     def _build_params(params: list[tuple[str | None, QWidget]], rows: int) -> QWidget:

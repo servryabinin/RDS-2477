@@ -12,6 +12,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from Settings import CAMERA_TYPES
+
 from ..theme import em
 from ..widgets import (
     CameraSettingsCard,
@@ -26,14 +28,7 @@ from ..widgets import (
     spin,
 )
 
-CAMERAS = [
-    "Верхняя камера 1",
-    "Верхняя камера 2",
-    "Боковая камера 1",
-    "Боковая камера 2",
-    "Боковая камера 3",
-    "Боковая камера 4",
-]
+CAMERAS = [camera.label for camera in CAMERA_TYPES]
 
 
 class SettingsPage(QWidget):

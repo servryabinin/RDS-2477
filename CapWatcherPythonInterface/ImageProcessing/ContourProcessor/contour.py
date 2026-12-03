@@ -12,8 +12,6 @@ import numpy as np
 
 from .enums import COLOR_CAP_TYPES, CapType
 
-GREEN_THRESHOLD = 40
-
 
 @dataclass
 class CapRecipeParams:
@@ -25,6 +23,7 @@ class CapRecipeParams:
     saturation_color: int = 128
     contour_correction_color: float = 1.15
     cap_type: CapType = CapType.WHITE
+    green_threshold: int = 40
 
     saturation_black_or_brown: int = 128
     median_filter: int = 3
@@ -92,7 +91,12 @@ class CapContourUtils:
     def _get_color_cap_contour(self, image: np.ndarray) -> CapContourResult:
         params = self.params
         sat = self.apply_saturation_step(image, params.saturation_color)
-        caps = self.apply_caps_color_step(sat, params.caps_color, params.cap_type)
+        caps = self.apply_caps_color_step(
+            sat,
+            params.caps_color,
+            params.cap_type,
+            params.green_threshold,
+        )
         channels = self.apply_window_step(caps, params.window)
         # Морфология меняет channels[1] на месте, поэтому для превью
         # оконного фильтра сохраняем канал до этой операции.
@@ -121,11 +125,17 @@ class CapContourUtils:
         input_img: np.ndarray,
         caps_color: int,
         cap_type: CapType,
+        green_threshold: int,
     ) -> np.ndarray:
         result = input_img.copy()
         if result.ndim != 3 or result.shape[2] != 3:
             raise ValueError("Ожидается 3-канальное 8-битное изображение.")
-        self.nonlinear_background_decolorization(result, caps_color, cap_type)
+        self.nonlinear_background_decolorization(
+            result,
+            caps_color,
+            cap_type,
+            green_threshold,
+        )
         return result
 
     def apply_window_step(self, input_img: np.ndarray, window: int) -> list[np.ndarray]:
@@ -163,8 +173,10 @@ class CapContourUtils:
         img: np.ndarray,
         n_white: int,
         cap_type: CapType,
+        green_threshold: int,
     ) -> None:
         divisor = max(1, int(n_white))
+        threshold = max(0, min(255, int(green_threshold)))
         if cap_type is not CapType.GREEN:
             scaled = (img.astype(np.uint16) * 255) // divisor
             img[:] = np.clip(scaled, 0, 255).astype(np.uint8)
@@ -184,7 +196,9 @@ class CapContourUtils:
         red = img[:, :, 2].astype(np.int16)
 
         if cap_type is CapType.GREEN:
-            img[:, :, 0] = np.where(green < GREEN_THRESHOLD, 0, 255).astype(np.uint8)
+            img[:, :, 0] = np.where(
+                green < threshold, 0, 255
+            ).astype(np.uint8)
         elif cap_type is CapType.YELLOW:
             img[:, :, 0] = ((3 * red + green) >> 2).clip(0, 255).astype(np.uint8)
         else:

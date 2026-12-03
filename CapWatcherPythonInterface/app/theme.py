@@ -300,6 +300,9 @@ QComboBox {{
     padding-right: 28px;
     min-height: 16px;
 }}
+QComboBox#WhiteCombo {{
+    background: {SURFACE};
+}}
 QComboBox::drop-down {{
     subcontrol-origin: padding;
     subcontrol-position: top right;

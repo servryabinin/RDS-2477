@@ -5,6 +5,8 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+from PySide6.QtCore import QUrl
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
@@ -12,7 +14,9 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QMessageBox,
     QSizePolicy,
+    QStackedWidget,
     QTabWidget,
     QVBoxLayout,
     QWidget,
@@ -26,7 +30,9 @@ from ImageProcessing.ContourProcessor import (
     CapRecipeParams,
     CapType,
     resolve_cap_type,
+    split_cap_type,
 )
+from Settings import CAMERA_TYPES, CameraType, RecipeSettings, RecipeSettingsRepository
 
 from ..assets import ASSETS_DIR, AspectImage, load_pixmap, pixmap_from_array
 from ..theme import em
@@ -38,18 +44,8 @@ from ..widgets import (
     caption,
     combo,
     dspin,
-    muted,
     spin,
 )
-
-CAMERAS = [
-    "Верхняя камера 1",
-    "Верхняя камера 2",
-    "Боковая камера 1",
-    "Боковая камера 2",
-    "Боковая камера 3",
-    "Боковая камера 4",
-]
 
 
 class RecipesPage(QWidget):
@@ -58,7 +54,11 @@ class RecipesPage(QWidget):
         self.setObjectName("Page")
 
         self._ready = False
+        self._suspend = False
+        self._morph_size2 = 3
         self._last_dir = str(ASSETS_DIR)
+        self.recipes = RecipeSettingsRepository()
+        self.recipes.ensure()
         self.source_bgr = self._read_image(ASSETS_DIR / "bottom.jpg")
 
         root = QVBoxLayout(self)
@@ -70,16 +70,36 @@ class RecipesPage(QWidget):
         # ------------------------------------------------------------------
         top = PageTopBar("Настройка рецептов по камерам")
         top.controls.addWidget(QLabel("Камера:"))
-        top.controls.addWidget(combo(CAMERAS))
+
+        self.camera_combo = QComboBox()
+        self.camera_combo.setObjectName("WhiteCombo")
+        for camera in CAMERA_TYPES:
+            self.camera_combo.addItem(camera.label, camera)
+        self.camera_combo.setMinimumWidth(em(11))
+        self.camera_combo.currentIndexChanged.connect(self._on_camera_changed)
+        top.controls.addWidget(self.camera_combo)
+
         top.controls.addWidget(QLabel("Рецепт:"))
-        top.controls.addWidget(combo(["settings_1", "settings_2", "settings_3"]))
+        self.recipe_combo = QComboBox()
+        self.recipe_combo.setObjectName("WhiteCombo")
+        self.recipe_combo.setMinimumWidth(em(11))
+        self.recipe_combo.currentIndexChanged.connect(self._on_recipe_changed)
+        top.controls.addWidget(self.recipe_combo)
+
         top.controls.addWidget(QLabel("Название:"))
-        name = QLineEdit("Крышка белая 28мм")
-        top.controls.addWidget(name, 1)
-        top.controls.addWidget(button("Сохранить"))
-        top.controls.addWidget(button("Открыть папку", "secondary"))
-        self.status_label = muted("Готов")
-        top.controls.addWidget(self.status_label)
+        self.name_edit = QLineEdit("Крышка белая 28мм")
+        self.name_edit.setMinimumWidth(em(8))
+        self.name_edit.setMaximumWidth(em(15))
+        top.controls.addWidget(self.name_edit)
+
+        save_button = button("Сохранить")
+        save_button.clicked.connect(self._save_recipe)
+        top.controls.addWidget(save_button)
+
+        open_button = button("Открыть", "secondary")
+        open_button.clicked.connect(self._open_settings_folder)
+        top.controls.addWidget(open_button)
+        top.controls.addStretch(1)
         root.addWidget(top)
 
         # ------------------------------------------------------------------
@@ -107,7 +127,8 @@ class RecipesPage(QWidget):
         root.addLayout(content, 1)
 
         self._ready = True
-        self.recompute_all()
+        self._sync_cap_type()
+        self._refresh_recipe_combo()
 
     # ------------------------------------------------------------------
     # Левая колонка
@@ -185,7 +206,16 @@ class RecipesPage(QWidget):
             elif cap_type in (CapType.WHITE, CapType.COLORED):
                 self.recipe_tabs.setCurrentIndex(0)
 
-        if self._ready:
+        if hasattr(self, "color_caps_stack"):
+            is_green = self._resolved_cap_type() is CapType.GREEN
+            self.color_caps_stack.setCurrentWidget(
+                self.color_green_threshold if is_green else self.color_caps_color
+            )
+            self.color_stage_cards["caps_color"].set_title(
+                "Порог зелёного" if is_green else "Цв. коррекция"
+            )
+
+        if self._ready and not self._suspend:
             self.recompute_all()
 
     def _current_cap_type(self) -> CapType:
@@ -195,6 +225,16 @@ class RecipesPage(QWidget):
     def _current_contrast(self) -> CapContrast:
         value = self.cap_contrast_combo.currentData()
         return value if isinstance(value, CapContrast) else CapContrast.NOT_SPECIFIED
+
+    def _resolved_cap_type(self) -> CapType:
+        return resolve_cap_type(
+            self._current_cap_type(),
+            self._current_contrast(),
+        )
+
+    def _current_camera(self) -> CameraType:
+        value = self.camera_combo.currentData()
+        return value if isinstance(value, CameraType) else CameraType.BOTTOM_CAMERA_1
 
     # ------------------------------------------------------------------
     # Центральная колонка
@@ -212,6 +252,10 @@ class RecipesPage(QWidget):
     def _color_stage_grid(self) -> QWidget:
         self.color_saturation = spin(128, 0, 255)
         self.color_caps_color = spin(128, 0, 255)
+        self.color_green_threshold = spin(40, 0, 255)
+        self.color_caps_stack = QStackedWidget()
+        self.color_caps_stack.addWidget(self.color_caps_color)
+        self.color_caps_stack.addWidget(self.color_green_threshold)
         self.color_window = combo(["3", "5", "7", "9", "11", "13", "15"])
         self.color_morph = combo(["1", "2", "3"])
         self.color_contour_correction = dspin(1.15, 0.0, 10.0, 2, 0.01)
@@ -229,7 +273,7 @@ class RecipesPage(QWidget):
             ),
             "caps_color": StageCard(
                 "Цв. коррекция",
-                params=[(None, self.color_caps_color)],
+                params=[(None, self.color_caps_stack)],
                 param_rows=1,
             ),
             "window": StageCard(
@@ -250,6 +294,7 @@ class RecipesPage(QWidget):
         }
         self._connect_param(self.color_saturation)
         self._connect_param(self.color_caps_color)
+        self._connect_param(self.color_green_threshold)
         self._connect_param(self.color_window)
         self._connect_param(self.color_morph)
         self._connect_param(self.color_contour_correction)
@@ -348,7 +393,6 @@ class RecipesPage(QWidget):
 
         image = self._read_image(path)
         if image is None:
-            self._set_status("Не удалось открыть изображение")
             return
 
         self.source_bgr = image
@@ -366,21 +410,18 @@ class RecipesPage(QWidget):
             widget.valueChanged.connect(self._on_params_changed)
 
     def _on_params_changed(self, *_args) -> None:
-        if self._ready:
+        if self._ready and not self._suspend:
             self.recompute_all()
 
     def _collect_params(self) -> CapRecipeParams:
-        cap_type = resolve_cap_type(
-            self._current_cap_type(),
-            self._current_contrast(),
-        )
         return CapRecipeParams(
             caps_color=int(self.color_caps_color.value()),
             window=int(self.color_window.currentText()),
             morph_size=int(self.color_morph.currentText()),
             saturation_color=int(self.color_saturation.value()),
             contour_correction_color=float(self.color_contour_correction.value()),
-            cap_type=cap_type,
+            cap_type=self._resolved_cap_type(),
+            green_threshold=int(self.color_green_threshold.value()),
             saturation_black_or_brown=int(self.black_saturation.value()),
             median_filter=int(self.black_median.currentText()),
             canny_threshold=int(self.black_canny.value()),
@@ -388,6 +429,129 @@ class RecipesPage(QWidget):
                 self.black_contour_correction.value()
             ),
         )
+
+    # ------------------------------------------------------------------
+    # Рецепты: выбор камеры, сохранение и восстановление настроек
+    # ------------------------------------------------------------------
+    def _on_camera_changed(self, _index: int) -> None:
+        if self._suspend:
+            return
+        self._refresh_recipe_combo()
+
+    def _on_recipe_changed(self, _index: int) -> None:
+        if self._suspend:
+            return
+        settings = self.recipe_combo.currentData()
+        if isinstance(settings, RecipeSettings):
+            self._apply_settings(settings)
+
+    def _refresh_recipe_combo(self, select_name: str | None = None) -> None:
+        previous = (select_name or self.recipe_combo.currentText()).strip()
+        recipes = self.recipes.list_for_camera(self._current_camera())
+
+        self._suspend = True
+        try:
+            self.recipe_combo.clear()
+            selected = -1
+            for index, settings in enumerate(recipes):
+                self.recipe_combo.addItem(settings.name, settings)
+                if settings.name == previous:
+                    selected = index
+            if selected < 0 and recipes:
+                selected = 0
+            if selected >= 0:
+                self.recipe_combo.setCurrentIndex(selected)
+        finally:
+            self._suspend = False
+
+        if selected >= 0:
+            self._on_recipe_changed(selected)
+
+    def _collect_settings(self) -> RecipeSettings:
+        return RecipeSettings(
+            name=self.name_edit.text().strip(),
+            camera_type=self._current_camera(),
+            caps_color=int(self.color_caps_color.value()),
+            window=int(self.color_window.currentText()),
+            morph_size=int(self.color_morph.currentText()),
+            morph_size2=self._morph_size2,
+            camera_saturation=int(self.color_saturation.value()),
+            contour_correction_color=float(self.color_contour_correction.value()),
+            cap_type=self._resolved_cap_type(),
+            green_threshold=int(self.color_green_threshold.value()),
+            camera_saturation_black_or_brown=int(self.black_saturation.value()),
+            median_filter=int(self.black_median.currentText()),
+            canny_threshold=int(self.black_canny.value()),
+            contour_correction_black_or_brown=float(
+                self.black_contour_correction.value()
+            ),
+        )
+
+    def _apply_settings(self, settings: RecipeSettings) -> None:
+        self._suspend = True
+        try:
+            self.name_edit.setText(settings.name)
+            self._morph_size2 = settings.morph_size2
+            self.color_saturation.setValue(settings.camera_saturation)
+            self.color_caps_color.setValue(settings.caps_color)
+            self.color_green_threshold.setValue(settings.green_threshold)
+            self._set_combo_text(self.color_window, str(settings.window))
+            self._set_combo_text(self.color_morph, str(settings.morph_size))
+            self.color_contour_correction.setValue(
+                settings.contour_correction_color
+            )
+            self.black_saturation.setValue(
+                settings.camera_saturation_black_or_brown
+            )
+            self._set_combo_text(self.black_median, str(settings.median_filter))
+            self.black_canny.setValue(settings.canny_threshold)
+            self.black_contour_correction.setValue(
+                settings.contour_correction_black_or_brown
+            )
+
+            cap_type, contrast = split_cap_type(settings.cap_type)
+            self._set_combo_data(self.cap_type_combo, cap_type)
+            self._set_combo_data(self.cap_contrast_combo, contrast)
+        finally:
+            self._suspend = False
+        self._sync_cap_type()
+
+    def _save_recipe(self) -> None:
+        settings = self._collect_settings()
+        if not settings.name:
+            QMessageBox.warning(
+                self,
+                "Сохранение рецепта",
+                "Введите название рецепта.",
+            )
+            return
+        try:
+            self.recipes.save(settings)
+        except OSError as exc:
+            QMessageBox.critical(
+                self,
+                "Сохранение рецепта",
+                f"Не удалось сохранить рецепт:\n{exc}",
+            )
+            return
+        self._refresh_recipe_combo(select_name=settings.name)
+
+    def _open_settings_folder(self) -> None:
+        folder = self.recipes.ensure()
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
+
+    @staticmethod
+    def _set_combo_text(widget: QComboBox, text: str) -> None:
+        index = widget.findText(text)
+        if index < 0:
+            widget.addItem(text)
+            index = widget.count() - 1
+        widget.setCurrentIndex(index)
+
+    @staticmethod
+    def _set_combo_data(widget: QComboBox, value: object) -> None:
+        index = widget.findData(value)
+        widget.setCurrentIndex(index if index >= 0 else 0)
 
     def recompute_all(self) -> None:
         if not self._ready or self.source_bgr is None:
@@ -403,7 +567,6 @@ class RecipesPage(QWidget):
             self._clear_stages(self.color_stage_cards)
             self._clear_stages(self.black_stage_cards)
             self.result_image.clear_image()
-            self._set_status("Готов")
             return
 
         self._clear_inactive_stages(cap_type)
@@ -411,16 +574,14 @@ class RecipesPage(QWidget):
 
         try:
             result = CapContourUtils(params).get_cap_contour(self.source_bgr)
-        except Exception as exc:  # noqa: BLE001 (ошибку показываем в статусе)
+        except Exception:  # noqa: BLE001 (предпросмотр не должен падать)
             self._clear_active_stages(cap_type)
             self.result_image.clear_image()
-            self._set_status(f"Ошибка обработки: {exc}")
             return
 
         if result is None:
             self._clear_active_stages(cap_type)
             self.result_image.clear_image()
-            self._set_status("Контур не найден")
             return
 
         cards = (
@@ -435,7 +596,6 @@ class RecipesPage(QWidget):
 
         final_image = result.stages.get("contour")
         self.result_image.setSourcePixmap(pixmap_from_array(final_image))
-        self._set_status("Контур найден" if result.has_contour else "Контур не найден")
 
     @staticmethod
     def _clear_stages(cards: dict[str, StageCard]) -> None:
@@ -458,7 +618,3 @@ class RecipesPage(QWidget):
             else self.black_stage_cards
         )
         self._clear_stages(cards)
-
-    def _set_status(self, text: str) -> None:
-        self.status_label.setText(text)
-        self.status_label.setToolTip(text)
