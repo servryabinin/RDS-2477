@@ -376,6 +376,7 @@ class StageCard(QFrame):
         param_rows: int = 0,
         params_widget: QWidget | None = None,
         min_width_em: float | None = None,
+        min_image_height_em: float | None = None,
         pixmap: QPixmap | None = None,
         parent=None,
     ) -> None:
@@ -389,6 +390,9 @@ class StageCard(QFrame):
 
         self.title_label = caption(title)
         self.image = AspectImage(pixmap) if pixmap is not None else AspectImage()
+        if min_image_height_em is not None:
+            self.image.setMinimumHeight(em(min_image_height_em))
+        self.params_widget = params_widget
 
         if image_first:
             layout.addWidget(self.image, 1)

@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QLineEdit,
+    QScrollArea,
     QSizePolicy,
     QTabWidget,
     QTableWidget,
@@ -45,6 +46,103 @@ class Stage:
     params: list[tuple[str | None, QWidget]] = field(default_factory=list)
     result: str | None = None
     image: str | None = None
+
+
+class StageGrid(QWidget):
+    """Сетка карточек этапов с выровненными подписями и параметрами.
+
+    Высота подписи и блока параметров одинакова у всех карточек одной
+    вкладки, поэтому картинки всегда одного размера.
+    """
+
+    def __init__(
+        self,
+        cards: list[StageCard],
+        columns: int,
+        rows: int,
+        parent=None,
+    ) -> None:
+        super().__init__(parent)
+        self.setObjectName("PipelineContent")
+        self._cards = cards
+        self._equalizing = False
+
+        grid = QGridLayout(self)
+        grid.setContentsMargins(em(0.2), em(0.2), em(0.2), em(0.2))
+        grid.setHorizontalSpacing(em(0.45))
+        grid.setVerticalSpacing(em(0.45))
+
+        for index, card in enumerate(cards):
+            card.setSizePolicy(
+                QSizePolicy.Policy.Ignored,
+                QSizePolicy.Policy.Expanding,
+            )
+            grid.addWidget(card, index // columns, index % columns)
+
+        # Пустые ячейки удерживают одинаковое число столбцов во всех вкладках.
+        for index in range(len(cards), columns * rows):
+            placeholder = QWidget()
+            placeholder.setSizePolicy(
+                QSizePolicy.Policy.Ignored,
+                QSizePolicy.Policy.Ignored,
+            )
+            grid.addWidget(placeholder, index // columns, index % columns)
+
+        for column in range(columns):
+            grid.setColumnStretch(column, 1)
+        for row in range(rows):
+            grid.setRowStretch(row, 1)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 (Qt API)
+        super().resizeEvent(event)
+        self._equalize()
+
+    def showEvent(self, event) -> None:  # noqa: N802 (Qt API)
+        super().showEvent(event)
+        self._equalize()
+
+    def _equalize(self) -> None:
+        if self._equalizing or not self._cards:
+            return
+        self._equalizing = True
+        try:
+            card = self._cards[0]
+            width = card.width()
+            if width <= 1:
+                return
+            inner_width = max(
+                1,
+                width
+                - card.contentsMargins().left()
+                - card.contentsMargins().right(),
+            )
+            title_height = 0
+            params_height = 0
+
+            for item in self._cards:
+                title_height = max(
+                    title_height,
+                    self._required_height(item.title_label, inner_width),
+                )
+                if item.params_widget is not None:
+                    params_height = max(
+                        params_height,
+                        self._required_height(item.params_widget, inner_width),
+                    )
+
+            for item in self._cards:
+                item.title_label.setFixedHeight(title_height)
+                if item.params_widget is not None:
+                    item.params_widget.setFixedHeight(params_height)
+        finally:
+            self._equalizing = False
+
+    @staticmethod
+    def _required_height(widget: QWidget, width: int) -> int:
+        height = widget.heightForWidth(width)
+        if height <= 0:
+            height = widget.sizeHint().height()
+        return max(height, widget.sizeHint().height())
 
 
 class DetectorsPage(QWidget):
@@ -150,33 +248,30 @@ class DetectorsPage(QWidget):
         return panel
 
     def _pipeline_page(self, stages: list[Stage]) -> QWidget:
-        """Сетка этапов: все блоки одного размера, до двух рядов."""
-        content = QWidget()
-        content.setObjectName("PipelineContent")
-        grid = QGridLayout(content)
-        grid.setContentsMargins(em(0.2), em(0.2), em(0.2), em(0.2))
-        grid.setHorizontalSpacing(em(0.45))
-        grid.setVerticalSpacing(em(0.45))
-
-        # Две строки заполняют панель, а число столбцов растёт только
-        # при большом количестве этапов.
-        columns = max(4, (len(stages) + 1) // 2)
-        rows = max(2, (len(stages) + columns - 1) // columns)
-
-        for index, stage in enumerate(stages):
-            pixmap = load_pixmap(stage.image) if stage.image else None
-            card = StageCard(
+        """Сетка этапов: до двух рядов с вертикальной прокруткой при нехватке места."""
+        cards = [
+            StageCard(
                 stage.title,
-                pixmap=pixmap,
+                pixmap=load_pixmap(stage.image) if stage.image else None,
                 params_widget=self._params_widget(stage),
+                min_image_height_em=6,
             )
-            grid.addWidget(card, index // columns, index % columns)
+            for stage in stages
+        ]
 
-        for column in range(columns):
-            grid.setColumnStretch(column, 1)
-        for row in range(rows):
-            grid.setRowStretch(row, 1)
-        return content
+        # Фиксированные четыре столбца дают одинаковый размер карточек
+        # и картинок на всех вкладках детекторов.
+        columns = 4
+        rows = max(2, (len(cards) + columns - 1) // columns)
+        content = StageGrid(cards, columns, rows)
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        scroll.setWidget(content)
+        return scroll
 
     @staticmethod
     def _params_widget(stage: Stage) -> QWidget:
@@ -340,9 +435,19 @@ class DetectorsPage(QWidget):
     def _build_result_panel(self) -> SectionPanel:
         panel = SectionPanel("Результат поиска дефекта")
         panel.body.addWidget(caption("Финальный результат"))
-        panel.body.addWidget(AspectImage(), 1)
+        panel.body.addWidget(AspectImage(), 3)
 
-        panel.body.addWidget(caption("Обнаруженные дефекты"))
+        header_row = QHBoxLayout()
+        header_row.setContentsMargins(0, 0, 0, 0)
+        header_row.setSpacing(0)
+        title = QLabel("Обнаруженные дефекты")
+        title.setObjectName("SectionTitle")
+        title.setAlignment(
+            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+        )
+        header_row.addWidget(title)
+        panel.body.addLayout(header_row)
+
         table = QTableWidget(len(DEFECTS), 2)
         table.setObjectName("ResultsTable")
         table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
