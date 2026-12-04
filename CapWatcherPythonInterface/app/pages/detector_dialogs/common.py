@@ -9,34 +9,52 @@ import numpy as np
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QPixmap
 from PySide6.QtWidgets import (
+    QComboBox,
     QDialog,
-    QFrame,
-    QGridLayout,
-    QHBoxLayout,
-    QLabel,
     QFileDialog,
+    QFrame,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
     QMessageBox,
     QSizePolicy,
+    QTableWidget,
+    QTableWidgetItem,
     QVBoxLayout,
     QWidget,
 )
 
 from ...assets import ASSETS_DIR, AspectImage, pixmap_from_array
-from ...theme import MUTED, NG_COLOR, OK_COLOR, em
+from ...theme import BORDER, MUTED, NG_COLOR, OK_COLOR, em
 from ...widgets import button, caption
 
-
-import cv2
-from PySide6.QtWidgets import QComboBox
-
-ADAPTIVE_THRESHOLD_TYPES = [("MEAN_C", cv2.ADAPTIVE_THRESH_MEAN_C), ("GAUSSIAN_C", cv2.ADAPTIVE_THRESH_GAUSSIAN_C)]
-THRESHOLD_TYPES = [("BINARY", cv2.THRESH_BINARY), ("BINARY_INV", cv2.THRESH_BINARY_INV)]
+ADAPTIVE_THRESHOLD_TYPES = [
+    ("MEAN_C", cv2.ADAPTIVE_THRESH_MEAN_C),
+    ("GAUSSIAN_C", cv2.ADAPTIVE_THRESH_GAUSSIAN_C),
+]
+THRESHOLD_TYPES = [
+    ("BINARY", cv2.THRESH_BINARY),
+    ("BINARY_INV", cv2.THRESH_BINARY_INV),
+]
 MORPH_TYPES = [
-    ("ERODE", cv2.MORPH_ERODE), ("DILATE", cv2.MORPH_DILATE), ("OPEN", cv2.MORPH_OPEN),
-    ("CLOSE", cv2.MORPH_CLOSE), ("GRADIENT", cv2.MORPH_GRADIENT), ("TOPHAT", cv2.MORPH_TOPHAT),
+    ("ERODE", cv2.MORPH_ERODE),
+    ("DILATE", cv2.MORPH_DILATE),
+    ("OPEN", cv2.MORPH_OPEN),
+    ("CLOSE", cv2.MORPH_CLOSE),
+    ("GRADIENT", cv2.MORPH_GRADIENT),
+    ("TOPHAT", cv2.MORPH_TOPHAT),
     ("BLACKHAT", cv2.MORPH_BLACKHAT),
 ]
-MORPH_SHAPES = [("RECT", cv2.MORPH_RECT), ("CROSS", cv2.MORPH_CROSS), ("ELLIPSE", cv2.MORPH_ELLIPSE)]
+MORPH_SHAPES = [
+    ("RECT", cv2.MORPH_RECT),
+    ("CROSS", cv2.MORPH_CROSS),
+    ("ELLIPSE", cv2.MORPH_ELLIPSE),
+]
+
+# Единые высоты строк таблиц параметров во всех блоках окна.
+PARAM_TITLE_EM = 2.3
+PARAM_HEADER_EM = 1.7
+PARAM_ROW_EM = 1.75
 
 
 def enum_combo(options: list[tuple[str, int]], value: int | None = None) -> QComboBox:
@@ -71,16 +89,16 @@ class DefectStatus(Enum):
 
 def status_label() -> QLabel:
     lbl = QLabel(DefectStatus.NONE.text)
-    lbl.setObjectName("ResultBig")
     lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-    lbl.setStyleSheet(f"color: {MUTED};")
-    lbl.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+    lbl.setStyleSheet(f"color: {MUTED}; font-size: 12pt; font-weight: 700;")
+    lbl.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+    lbl.setFixedHeight(em(1.8))
     return lbl
 
 
 def set_status(lbl: QLabel, status: DefectStatus) -> None:
     lbl.setText(status.text)
-    lbl.setStyleSheet(f"color: {status.color}; font-size: 16pt; font-weight: 700;")
+    lbl.setStyleSheet(f"color: {status.color}; font-size: 12pt; font-weight: 700;")
 
 
 def read_image(path: str | Path) -> np.ndarray | None:
@@ -93,30 +111,115 @@ def read_image(path: str | Path) -> np.ndarray | None:
     return cv2.imdecode(data, cv2.IMREAD_COLOR)
 
 
-class StageTile(QFrame):
-    """Блок этапа: подпись, картинка, параметры — фиксированный размер."""
+def param_table(rows: list[tuple[str, QWidget]]) -> QTableWidget:
+    """Таблица параметров: только реальные строки, без чередования цветов."""
+    table = QTableWidget(len(rows), 2)
+    table.setObjectName("ParamTable")
+    table.setHorizontalHeaderLabels(["Тип операции", "Значение операции"])
+    table.verticalHeader().setVisible(False)
+    table.setAlternatingRowColors(False)
+    table.setShowGrid(True)
+    table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+    table.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
+    table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+    table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+    table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+    table.setWordWrap(True)
+    table.setMinimumWidth(0)
+    table.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
 
-    def __init__(self, title: str, params_widget: QWidget | None = None, parent=None) -> None:
+    header = table.horizontalHeader()
+    header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+    header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+    header.setHighlightSections(False)
+    header.setMinimumSectionSize(em(2))
+
+    vertical = table.verticalHeader()
+    vertical.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
+    vertical.setDefaultSectionSize(em(PARAM_ROW_EM))
+    vertical.setMinimumSectionSize(em(PARAM_ROW_EM))
+
+    for index, (label, widget) in enumerate(rows):
+        name_item = QTableWidgetItem(label)
+        name_item.setFlags(Qt.ItemFlag.ItemIsEnabled)
+        table.setItem(index, 0, name_item)
+
+        holder = QWidget()
+        layout = QHBoxLayout(holder)
+        layout.setContentsMargins(em(0.15), 0, em(0.15), 0)
+        layout.setSpacing(0)
+        widget.setMinimumWidth(0)
+        widget.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        layout.addWidget(widget)
+        table.setCellWidget(index, 1, holder)
+
+    table.setStyleSheet(
+        f"QTableWidget#ParamTable {{"
+        f" background: #FFFFFF; border: 1px solid {BORDER}; border-radius: 0px;"
+        f" gridline-color: {BORDER}; font-size: 8.5pt;"
+        f"}}"
+        f"QTableWidget#ParamTable::item {{"
+        f" background: #FFFFFF; padding: 1px 4px;"
+        f"}}"
+        f"QTableWidget#ParamTable QHeaderView::section {{"
+        f" background: #F1F3F7; border: none;"
+        f" border-right: 1px solid {BORDER}; border-bottom: 1px solid {BORDER};"
+        f" padding: 2px 4px; font-weight: 600;"
+        f"}}"
+    )
+
+    header_height = max(table.horizontalHeader().sizeHint().height(), em(PARAM_HEADER_EM))
+    table.setFixedHeight(header_height + em(PARAM_ROW_EM) * len(rows) + 2)
+    return table
+
+
+class StageTile(QFrame):
+    """Блок этапа: одинаковые по размеру картинки и области параметров."""
+
+    def __init__(
+        self,
+        title: str,
+        params: list[tuple[str, QWidget]] | None = None,
+        param_rows: int = 0,
+        bottom_widget: QWidget | None = None,
+        image_height_em: float = 12.0,
+        parent=None,
+    ) -> None:
         super().__init__(parent)
         self.setObjectName("StageCard")
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self.setMinimumWidth(0)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(em(0.35), em(0.3), em(0.35), em(0.3))
-        layout.setSpacing(em(0.25))
+        layout.setContentsMargins(em(0.3), em(0.25), em(0.3), em(0.25))
+        layout.setSpacing(em(0.2))
 
         self.title = caption(title)
+        self.title.setFixedHeight(em(PARAM_TITLE_EM))
+        self.title.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter)
         layout.addWidget(self.title)
 
         self.image = AspectImage()
-        self.image.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        self.image.setMinimumSize(em(8), em(6))
-        layout.addWidget(self.image, 1)
+        self.image.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.image.setFixedHeight(em(image_height_em))
+        layout.addWidget(self.image)
 
-        self.params_widget = params_widget
-        if params_widget is not None:
-            params_widget.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-            layout.addWidget(params_widget)
+        reserved_rows = max(param_rows, len(params) if params else 0)
+        self.params_area = QWidget()
+        self.params_area.setFixedHeight(
+            em(PARAM_HEADER_EM) + em(PARAM_ROW_EM) * reserved_rows + 2
+        )
+        area_layout = QVBoxLayout(self.params_area)
+        area_layout.setContentsMargins(0, 0, 0, 0)
+        area_layout.setSpacing(0)
+
+        if params:
+            area_layout.addWidget(param_table(params))
+        if bottom_widget is not None:
+            bottom_widget.setParent(self.params_area)
+            area_layout.addWidget(bottom_widget)
+        area_layout.addStretch(1)
+        layout.addWidget(self.params_area)
 
     def set_image(self, image) -> None:
         if image is None:
@@ -145,7 +248,7 @@ class BaseDefectDialog(QDialog):
         self.setWindowTitle(title)
         self.setModal(True)
         self.setObjectName("DefectDialog")
-        self.resize(em(110), em(52))
+        self.resize(em(90), em(32))
 
         self.source_bgr = source_bgr.copy() if source_bgr is not None else None
         self.contour = contour
@@ -160,8 +263,8 @@ class BaseDefectDialog(QDialog):
 
         self.content = QVBoxLayout()
         self.content.setContentsMargins(0, 0, 0, 0)
-        self.content.setSpacing(em(0.4))
-        self.root.addLayout(self.content, 1)
+        self.content.setSpacing(em(0.3))
+        self.root.addLayout(self.content, 0)
 
         btn_row = QHBoxLayout()
         btn_row.setSpacing(em(0.4))

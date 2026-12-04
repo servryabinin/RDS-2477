@@ -1,14 +1,12 @@
 from __future__ import annotations
 
-import cv2
-import numpy as np
-from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QGridLayout
 
 from ImageProcessing.DefectProcessor import CapOvalityDefectUtils, OvalityDefectSettings
 
 from ...theme import em
 from ...widgets import dspin
-from .common import BaseDefectDialog, StageTile, set_status, status_label, DefectStatus
+from .common import BaseDefectDialog, DefectStatus, StageTile, set_status, status_label
 
 
 class OvalityDialog(BaseDefectDialog):
@@ -21,34 +19,38 @@ class OvalityDialog(BaseDefectDialog):
         self.run_pipeline()
 
     def _build(self) -> None:
+        max_rows = 1
+        image_height = 8.0
+
         grid = QGridLayout()
         grid.setContentsMargins(0, 0, 0, 0)
-        grid.setHorizontalSpacing(em(0.4))
-        grid.setVerticalSpacing(em(0.4))
+        grid.setHorizontalSpacing(em(0.3))
+        grid.setVerticalSpacing(em(0.3))
 
-        self.original_tile = StageTile("Оригинал")
-        self.coef_tile = StageTile("Оценка овальности", self._param_panel("Коэффициент овальности:", self.threshold))
-        self.result_tile = StageTile("Итог")
+        self.original_tile = StageTile(
+            "Оригинал", param_rows=max_rows, image_height_em=image_height
+        )
+        self.coef_tile = StageTile(
+            "Оценка овальности",
+            params=[("Коэффициент овальности:", self.threshold)],
+            param_rows=max_rows,
+            image_height_em=image_height,
+        )
         self.result_label = status_label()
-        self.result_tile.image.hide()
-        self.result_tile.layout().addWidget(self.result_label, 1)
+        self.result_tile = StageTile(
+            "Итог",
+            param_rows=max_rows,
+            bottom_widget=self.result_label,
+            image_height_em=image_height,
+        )
 
         for col, tile in enumerate([self.original_tile, self.coef_tile, self.result_tile]):
             grid.addWidget(tile, 0, col)
             grid.setColumnStretch(col, 1)
-        grid.setRowStretch(0, 1)
-        self.content.addLayout(grid, 1)
+        self.content.addLayout(grid)
 
-    @staticmethod
-    def _param_panel(label: str, widget: QWidget) -> QWidget:
-        host = QWidget()
-        row = QHBoxLayout(host)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(em(0.3))
-        lbl = QLabel(label)
-        row.addWidget(lbl, 1)
-        row.addWidget(widget, 1)
-        return host
+        self.setFixedWidth(em(60))
+        self.adjustSize()
 
     def collect_settings(self) -> OvalityDefectSettings:
         return OvalityDefectSettings(ovality_threshold=float(self.threshold.value()))
@@ -62,11 +64,15 @@ class OvalityDialog(BaseDefectDialog):
         if self.source_bgr is None or self.contour is None or len(self.contour) < 5:
             self.original_tile.set_image(self.source_bgr)
             self.coef_tile.set_image(None)
+            self.result_tile.set_image(self.source_bgr)
             set_status(self.result_label, DefectStatus.NONE)
             return
+
         utils = CapOvalityDefectUtils(self.collect_settings())
         draw = self.source_bgr.copy()
         is_oval = utils.check_ovality(None, self.source_bgr, draw, None, self.contour)
+
         self.original_tile.set_image(self.source_bgr)
         self.coef_tile.set_image(draw)
+        self.result_tile.set_image(draw)
         set_status(self.result_label, DefectStatus.NG if is_oval else DefectStatus.OK)

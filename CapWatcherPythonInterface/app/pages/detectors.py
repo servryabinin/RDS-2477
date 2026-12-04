@@ -111,9 +111,14 @@ class DetectorsPage(QWidget):
         content = QHBoxLayout()
         content.setContentsMargins(0, 0, 0, 0)
         content.setSpacing(em(0.45))
-        content.addWidget(self._build_image_panel(), 25)
-        content.addWidget(self._build_detector_buttons_panel(), 50)
-        content.addWidget(self._build_result_panel(), 25)
+        self.image_panel = self._build_image_panel()
+        self.buttons_panel = self._build_detector_buttons_panel()
+        self.result_panel = self._build_result_panel()
+        for panel in (self.image_panel, self.buttons_panel, self.result_panel):
+            panel.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        content.addWidget(self.image_panel, 1)
+        content.addWidget(self.buttons_panel, 2)
+        content.addWidget(self.result_panel, 1)
         root.addLayout(content, 1)
 
         self._refresh_detector_combo()
@@ -226,21 +231,29 @@ class DetectorsPage(QWidget):
         panel = SectionPanel("Изображение для настройки")
         panel.body.addWidget(caption("Исходное изображение"))
         self.source_preview = AspectImage()
+        self.source_preview.setFixedHeight(em(32))
+        self.source_preview.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self._set_source_pixmap_safe()
-        panel.body.addWidget(self.source_preview, 1)
+        panel.body.addWidget(self.source_preview)
 
         load_row = QHBoxLayout()
         load_row.setSpacing(em(0.35))
         load_folder = button("Загрузить из папки")
+        load_folder.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        load_folder.setMinimumWidth(0)
         load_folder.clicked.connect(self._load_from_folder)
         load_row.addWidget(load_folder, 1)
-        load_row.addWidget(button("Загрузить с камеры"), 1)
+        camera_button = button("Загрузить с камеры")
+        camera_button.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        camera_button.setMinimumWidth(0)
+        load_row.addWidget(camera_button, 1)
         panel.body.addLayout(load_row)
 
         test_button = button("Протестировать", "dark")
         test_button.setMinimumHeight(em(1.9))
         test_button.clicked.connect(self._update_result_image)
         panel.body.addWidget(test_button)
+        panel.body.addStretch(1)
         return panel
 
     @staticmethod
@@ -295,6 +308,7 @@ class DetectorsPage(QWidget):
         ]
         for name, handler in zip(names, handlers):
             btn = button(name)
+            btn.setObjectName("DefectSelectButton")
             btn.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
             btn.setMinimumHeight(em(3.2))
             btn.clicked.connect(handler)
@@ -308,7 +322,9 @@ class DetectorsPage(QWidget):
         panel = SectionPanel("Результат поиска дефекта")
         panel.body.addWidget(caption("Финальный результат"))
         self.final_image = AspectImage()
-        panel.body.addWidget(self.final_image, 1)
+        self.final_image.setFixedHeight(em(32))
+        self.final_image.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        panel.body.addWidget(self.final_image)
 
         panel.body.addWidget(caption("Обнаруженные дефекты"))
         self.status_table = QTableWidget(5, 2)
@@ -318,7 +334,18 @@ class DetectorsPage(QWidget):
         self.status_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         self.status_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.status_table.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
-        self.status_table.setMaximumHeight(em(10))
+        self.status_table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.status_table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.status_table.verticalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
+        self.status_table.verticalHeader().setDefaultSectionSize(em(1.9))
+        self.status_table.setStyleSheet(
+            "QTableWidget { font-size: 10.5pt; }"
+            "QHeaderView::section { font-size: 10pt; padding: 5px 8px; }"
+        )
+        header_height = max(
+            self.status_table.horizontalHeader().sizeHint().height(), em(2.1)
+        )
+        self.status_table.setFixedHeight(header_height + em(1.9) * 5 + 2)
         self._status_rows = ["Овальность", "Вкрапления", "Непрокрас", "Облой", "Недолив"]
         for row, name in enumerate(self._status_rows):
             self.status_table.setItem(row, 0, QTableWidgetItem(name))
@@ -327,6 +354,7 @@ class DetectorsPage(QWidget):
             item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             self.status_table.setItem(row, 1, item)
         panel.body.addWidget(self.status_table)
+        panel.body.addStretch(1)
         return panel
 
     # ------------------------------------------------------------------

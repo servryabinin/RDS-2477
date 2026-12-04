@@ -201,6 +201,25 @@ QPushButton#DarkButton {{
 QPushButton#DarkButton:hover {{ background-color: {ACCENT}; }}
 QPushButton#DarkButton:pressed {{ background-color: #002E86; }}
 
+QPushButton#DefectSelectButton {{
+    background-color: {SURFACE};
+    color: {ACCENT};
+    border: 3px solid {ACCENT};
+    border-radius: 10px;
+    padding: 6px 14px;
+    font-size: 13pt;
+    font-weight: 700;
+}}
+QPushButton#DefectSelectButton:hover {{
+    background-color: {ACCENT_SOFT};
+    border-color: {ACCENT_LIGHT};
+    color: {ACCENT_LIGHT};
+}}
+QPushButton#DefectSelectButton:pressed {{
+    background-color: #DCE8FF;
+    border-color: {ACCENT_DARK};
+}}
+
 QPushButton#TileButton {{
     background-color: {SURFACE};
     color: {TEXT_SECONDARY};

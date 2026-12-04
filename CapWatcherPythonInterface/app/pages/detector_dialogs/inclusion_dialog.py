@@ -1,39 +1,25 @@
 from __future__ import annotations
 
 import cv2
-from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QGridLayout
 
 from ImageProcessing.DefectProcessor import CapInclusionDefectUtils, InclusionDefectSettings
 
 from ...theme import em
 from ...widgets import dspin, spin
 from .common import (
-    ADAPTIVE_THRESHOLD_TYPES, MORPH_SHAPES, MORPH_TYPES, THRESHOLD_TYPES,
-    BaseDefectDialog, DefectStatus, StageTile, combo_value, enum_combo, set_status, status_label,
+    ADAPTIVE_THRESHOLD_TYPES,
+    MORPH_SHAPES,
+    MORPH_TYPES,
+    THRESHOLD_TYPES,
+    BaseDefectDialog,
+    DefectStatus,
+    StageTile,
+    combo_value,
+    enum_combo,
+    set_status,
+    status_label,
 )
-
-
-def _row(label: str, widget: QWidget) -> QWidget:
-    host = QWidget()
-    lay = QHBoxLayout(host)
-    lay.setContentsMargins(0, 0, 0, 0)
-    lay.setSpacing(em(0.3))
-    lbl = QLabel(label)
-    lbl.setWordWrap(True)
-    lay.addWidget(lbl, 1)
-    lay.addWidget(widget, 1)
-    return host
-
-
-def _param_panel(rows: list[tuple[str, QWidget]]) -> QWidget:
-    host = QWidget()
-    lay = QVBoxLayout(host)
-    lay.setContentsMargins(0, 0, 0, 0)
-    lay.setSpacing(em(0.2))
-    for label, widget in rows:
-        lay.addWidget(_row(label, widget))
-    lay.addStretch(1)
-    return host
 
 
 class InclusionDialog(BaseDefectDialog):
@@ -52,50 +38,90 @@ class InclusionDialog(BaseDefectDialog):
         self.incl_threshold = dspin(settings.inclusion_threshold, 0.0, 1.0, 3, 0.01)
         super().__init__("Настройка параметров вкраплений", **kwargs)
 
-        for w in [self.coef_radius, self.adaptive_type, self.threshold_type, self.block_size, self.c_val,
-                  self.morph_type, self.morph_shape, self.kernel_size, self.iterations,
-                  self.min_area, self.max_area, self.incl_threshold]:
-            self._connect(w)
+        for widget in [
+            self.coef_radius, self.adaptive_type, self.threshold_type, self.block_size,
+            self.c_val, self.morph_type, self.morph_shape, self.kernel_size,
+            self.iterations, self.min_area, self.max_area, self.incl_threshold,
+        ]:
+            self._connect(widget)
         self._build()
         self.run_pipeline()
 
-    def _connect(self, w):
-        if hasattr(w, "valueChanged"):
-            w.valueChanged.connect(lambda *_: self.run_pipeline())
+    def _connect(self, widget) -> None:
+        if hasattr(widget, "valueChanged"):
+            widget.valueChanged.connect(lambda *_: self.run_pipeline())
         else:
-            w.currentIndexChanged.connect(lambda *_: self.run_pipeline())
+            widget.currentIndexChanged.connect(lambda *_: self.run_pipeline())
 
-    def _build(self):
+    def _build(self) -> None:
+        max_rows = 4
+        image_height = 8.0
+
         grid = QGridLayout()
         grid.setContentsMargins(0, 0, 0, 0)
-        grid.setHorizontalSpacing(em(0.35))
-        grid.setVerticalSpacing(em(0.35))
+        grid.setHorizontalSpacing(em(0.25))
+        grid.setVerticalSpacing(em(0.25))
 
-        self.t_original = StageTile("Оригинал")
-        self.t_region = StageTile("Регион", _param_panel([("Коэффициент от радиуса крышки:", self.coef_radius)]))
-        self.t_binary = StageTile("Адаптивная бинаризация", _param_panel([
-            ("Тип алгоритма:", self.adaptive_type), ("Тип бинаризации:", self.threshold_type),
-            ("Размер окна:", self.block_size), ("Сдвиг фильтра:", self.c_val),
-        ]))
-        self.t_morph = StageTile("Морфология", _param_panel([
-            ("Тип морфологии:", self.morph_type), ("Размер ядра:", self.kernel_size),
-            ("Тип структурирующего элемента:", self.morph_shape), ("Количество итераций:", self.iterations),
-        ]))
-        self.t_limits = StageTile("Ограничения размеров вкраплений", _param_panel([
-            ("Минимальная площадь вкрапления:", self.min_area), ("Максимальная площадь вкрапления:", self.max_area),
-            ("Коэффициент округлости вкраплений:", self.incl_threshold),
-        ]))
-        self.t_result = StageTile("Итог")
+        self.t_original = StageTile(
+            "Оригинал", param_rows=max_rows, image_height_em=image_height
+        )
+        self.t_region = StageTile(
+            "Регион",
+            params=[("Коэффициент от радиуса крышки:", self.coef_radius)],
+            param_rows=max_rows,
+            image_height_em=image_height,
+        )
+        self.t_binary = StageTile(
+            "Адаптивная бинаризация",
+            params=[
+                ("Тип алгоритма:", self.adaptive_type),
+                ("Тип бинаризации:", self.threshold_type),
+                ("Размер окна:", self.block_size),
+                ("Сдвиг фильтра:", self.c_val),
+            ],
+            param_rows=max_rows,
+            image_height_em=image_height,
+        )
+        self.t_morph = StageTile(
+            "Морфология",
+            params=[
+                ("Тип морфологии:", self.morph_type),
+                ("Размер ядра:", self.kernel_size),
+                ("Тип структурирующего элемента:", self.morph_shape),
+                ("Количество итераций:", self.iterations),
+            ],
+            param_rows=max_rows,
+            image_height_em=image_height,
+        )
+        self.t_limits = StageTile(
+            "Ограничения размеров вкраплений",
+            params=[
+                ("Минимальная площадь вкрапления:", self.min_area),
+                ("Максимальная площадь вкрапления:", self.max_area),
+                ("Коэффициент округлости вкраплений:", self.incl_threshold),
+            ],
+            param_rows=max_rows,
+            image_height_em=image_height,
+        )
         self.result_label = status_label()
-        self.t_result.image.hide()
-        self.t_result.layout().addWidget(self.result_label, 1)
+        self.t_result = StageTile(
+            "Итог",
+            param_rows=max_rows,
+            bottom_widget=self.result_label,
+            image_height_em=image_height,
+        )
 
-        tiles = [self.t_original, self.t_region, self.t_binary, self.t_morph, self.t_limits, self.t_result]
-        for col, t in enumerate(tiles):
-            grid.addWidget(t, 0, col)
+        tiles = [
+            self.t_original, self.t_region, self.t_binary,
+            self.t_morph, self.t_limits, self.t_result,
+        ]
+        for col, tile in enumerate(tiles):
+            grid.addWidget(tile, 0, col)
             grid.setColumnStretch(col, 1)
-        grid.setRowStretch(0, 1)
-        self.content.addLayout(grid, 1)
+        self.content.addLayout(grid)
+
+        self.setFixedWidth(em(104))
+        self.adjustSize()
 
     def collect_settings(self) -> InclusionDefectSettings:
         return InclusionDefectSettings(
@@ -114,15 +140,17 @@ class InclusionDialog(BaseDefectDialog):
         )
 
     def apply_settings(self, settings: InclusionDefectSettings) -> None:
-        pass  # set in init
+        pass  # значения выставлены при создании контролов
 
     def run_pipeline(self) -> None:
         if self.source_bgr is None or self.contour is None or len(self.contour) < 5:
             self.t_original.set_image(self.source_bgr)
-            for t in [self.t_region, self.t_binary, self.t_morph, self.t_limits]:
-                t.set_image(None)
+            for tile in [self.t_region, self.t_binary, self.t_morph, self.t_limits]:
+                tile.set_image(None)
+            self.t_result.set_image(self.source_bgr)
             set_status(self.result_label, DefectStatus.NONE)
             return
+
         utils = CapInclusionDefectUtils(self.collect_settings())
         gray = cv2.cvtColor(self.source_bgr, cv2.COLOR_BGR2GRAY)
         area_view = self.source_bgr.copy()
@@ -137,4 +165,5 @@ class InclusionDialog(BaseDefectDialog):
         self.t_binary.set_image(binary)
         self.t_morph.set_image(morph)
         self.t_limits.set_image(contour_view)
+        self.t_result.set_image(contour_view)
         set_status(self.result_label, DefectStatus.NG if is_defect else DefectStatus.OK)

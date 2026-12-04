@@ -1,33 +1,12 @@
 from __future__ import annotations
 
-import cv2
-from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QGridLayout
 
 from ImageProcessing.DefectProcessor import CapPaintDefectUtils, PaintDefectSettings
 
 from ...theme import em
 from ...widgets import dspin, spin
 from .common import BaseDefectDialog, DefectStatus, StageTile, set_status, status_label
-
-
-def _param_panel(rows):
-    host = QWidget()
-    lay = QVBoxLayout(host)
-    lay.setContentsMargins(0, 0, 0, 0)
-    lay.setSpacing(em(0.2))
-    for label, widget in rows:
-        row = QHBoxLayout()
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(em(0.3))
-        lbl = QLabel(label)
-        lbl.setWordWrap(True)
-        row.addWidget(lbl, 1)
-        row.addWidget(widget, 1)
-        w = QWidget()
-        w.setLayout(row)
-        lay.addWidget(w)
-    lay.addStretch(1)
-    return host
 
 
 class InpaintDialog(BaseDefectDialog):
@@ -39,56 +18,88 @@ class InpaintDialog(BaseDefectDialog):
         self.min_area = spin(int(settings.min_area_inpaint_defect), 0, 1_000_000)
         self.white_thr = spin(int(settings.min_inpaint_white_threshold), 0, 255)
         super().__init__("Настройка параметров непрокраса", **kwargs)
-        for w in [self.s_min, self.s_max, self.v_min, self.v_max, self.min_area, self.white_thr]:
-            w.valueChanged.connect(lambda *_: self.run_pipeline())
+        for widget in [self.s_min, self.s_max, self.v_min, self.v_max, self.min_area, self.white_thr]:
+            widget.valueChanged.connect(lambda *_: self.run_pipeline())
         self._build()
         self.run_pipeline()
 
-    def _build(self):
+    def _build(self) -> None:
+        max_rows = 4
+        image_height = 8.0
+
         grid = QGridLayout()
         grid.setContentsMargins(0, 0, 0, 0)
-        grid.setHorizontalSpacing(em(0.35))
-        grid.setVerticalSpacing(em(0.35))
+        grid.setHorizontalSpacing(em(0.25))
+        grid.setVerticalSpacing(em(0.25))
 
-        self.t_original = StageTile("Оригинал")
-        self.t_channels = StageTile("Ограничение значений каналов", _param_panel([
-            ("Мин. коэф. S-канала:", self.s_min), ("Макс. коэф. S-канала:", self.s_max),
-            ("Мин. коэф. V-канала:", self.v_min), ("Макс. коэф. V-канала:", self.v_max),
-        ]))
-        self.t_mask = StageTile("Маска непрокраса")
-        self.t_limits = StageTile("Ограничения характеристик непрокраса", _param_panel([
-            ("Минимальная площадь непрокраса:", self.min_area),
-            ("Близость к белому (от 1 до 255):", self.white_thr),
-        ]))
-        self.t_result = StageTile("Итог")
+        self.t_original = StageTile(
+            "Оригинал", param_rows=max_rows, image_height_em=image_height
+        )
+        self.t_channels = StageTile(
+            "Ограничение значений каналов",
+            params=[
+                ("Мин. коэф. S-канала:", self.s_min),
+                ("Макс. коэф. S-канала:", self.s_max),
+                ("Мин. коэф. V-канала:", self.v_min),
+                ("Макс. коэф. V-канала:", self.v_max),
+            ],
+            param_rows=max_rows,
+            image_height_em=image_height,
+        )
+        self.t_mask = StageTile(
+            "Маска непрокраса", param_rows=max_rows, image_height_em=image_height
+        )
+        self.t_limits = StageTile(
+            "Ограничения характеристик непрокраса",
+            params=[
+                ("Минимальная площадь непрокраса:", self.min_area),
+                ("Близость к белому (от 1 до 255):", self.white_thr),
+            ],
+            param_rows=max_rows,
+            image_height_em=image_height,
+        )
         self.result_label = status_label()
-        self.t_result.image.hide()
-        self.t_result.layout().addWidget(self.result_label, 1)
+        self.t_result = StageTile(
+            "Итог",
+            param_rows=max_rows,
+            bottom_widget=self.result_label,
+            image_height_em=image_height,
+        )
 
-        for col, t in enumerate([self.t_original, self.t_channels, self.t_mask, self.t_limits, self.t_result]):
-            grid.addWidget(t, 0, col)
+        tiles = [
+            self.t_original, self.t_channels, self.t_mask,
+            self.t_limits, self.t_result,
+        ]
+        for col, tile in enumerate(tiles):
+            grid.addWidget(tile, 0, col)
             grid.setColumnStretch(col, 1)
-        grid.setRowStretch(0, 1)
-        self.content.addLayout(grid, 1)
+        self.content.addLayout(grid)
+
+        self.setFixedWidth(em(92))
+        self.adjustSize()
 
     def collect_settings(self) -> PaintDefectSettings:
         return PaintDefectSettings(
             min_area_inpaint_defect=float(self.min_area.value()),
             min_inpaint_white_threshold=float(self.white_thr.value()),
-            s_min=float(self.s_min.value()), s_max=float(self.s_max.value()),
-            v_min=float(self.v_min.value()), v_max=float(self.v_max.value()),
+            s_min=float(self.s_min.value()),
+            s_max=float(self.s_max.value()),
+            v_min=float(self.v_min.value()),
+            v_max=float(self.v_max.value()),
         )
 
     def apply_settings(self, settings: PaintDefectSettings) -> None:
-        pass
+        pass  # значения выставлены при создании контролов
 
     def run_pipeline(self) -> None:
         if self.source_bgr is None or self.contour is None or len(self.contour) < 5:
             self.t_original.set_image(self.source_bgr)
-            for t in [self.t_channels, self.t_mask, self.t_limits]:
-                t.set_image(None)
+            for tile in [self.t_channels, self.t_mask, self.t_limits]:
+                tile.set_image(None)
+            self.t_result.set_image(self.source_bgr)
             set_status(self.result_label, DefectStatus.NONE)
             return
+
         utils = CapPaintDefectUtils(self.collect_settings())
         white_mask = utils.create_white_mask_step(self.source_bgr, self.contour)
         masked = utils.create_masked_defects_step(white_mask, self.source_bgr, self.contour)
@@ -99,4 +110,5 @@ class InpaintDialog(BaseDefectDialog):
         self.t_channels.set_image(white_mask)
         self.t_mask.set_image(masked)
         self.t_limits.set_image(contour_view)
+        self.t_result.set_image(contour_view)
         set_status(self.result_label, DefectStatus.NG if is_defect else DefectStatus.OK)
