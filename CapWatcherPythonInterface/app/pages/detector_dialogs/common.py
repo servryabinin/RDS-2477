@@ -54,7 +54,7 @@ MORPH_SHAPES = [
 # Единые высоты строк таблиц параметров во всех блоках окна.
 PARAM_TITLE_EM = 2.3
 PARAM_HEADER_EM = 1.7
-PARAM_ROW_EM = 2.1
+PARAM_ROW_EM = 1.8
 
 
 def enum_combo(options: list[tuple[str, int]], value: int | None = None) -> QComboBox:

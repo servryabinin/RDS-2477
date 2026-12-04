@@ -48,7 +48,7 @@ def _param_table(rows: list[tuple[str, QWidget]]) -> QTableWidget:
 
     vertical = table.verticalHeader()
     vertical.setVisible(False)
-    vertical.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+    vertical.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
     vertical.setMinimumSectionSize(em(1.4))
     vertical.setDefaultSectionSize(em(1.8))
 

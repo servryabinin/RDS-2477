@@ -587,9 +587,9 @@ class StatusTable(QTableWidget):
 
         vertical = self.verticalHeader()
         vertical.setVisible(False)
-        vertical.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        vertical.setMinimumSectionSize(em(0.8))
-        vertical.setDefaultSectionSize(em(1.4))
+        vertical.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
+        vertical.setMinimumSectionSize(em(1.4))
+        vertical.setDefaultSectionSize(em(1.8))
 
         for index, (name, connection, state) in enumerate(rows):
             self.setItem(index, 0, QTableWidgetItem(name))
@@ -655,9 +655,9 @@ class DefectTable(QTableWidget):
 
         vertical = self.verticalHeader()
         vertical.setVisible(False)
-        vertical.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        vertical.setMinimumSectionSize(em(0.8))
-        vertical.setDefaultSectionSize(em(1.4))
+        vertical.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
+        vertical.setMinimumSectionSize(em(1.4))
+        vertical.setDefaultSectionSize(em(1.8))
 
         for row, defect in enumerate(DEFECTS):
             self.setItem(row, 0, QTableWidgetItem(defect))
@@ -699,9 +699,9 @@ class GeneralResultsTable(QTableWidget):
 
         vertical = self.verticalHeader()
         vertical.setVisible(False)
-        vertical.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        vertical.setMinimumSectionSize(em(0.8))
-        vertical.setDefaultSectionSize(em(1.4))
+        vertical.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
+        vertical.setMinimumSectionSize(em(1.4))
+        vertical.setDefaultSectionSize(em(1.8))
 
         for row, (name, value) in enumerate(self.ROWS):
             self.setItem(row, 0, QTableWidgetItem(name))
@@ -777,7 +777,7 @@ class AssignmentsPanel(QWidget):
 
         vertical = self.table.verticalHeader()
         vertical.setVisible(False)
-        vertical.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        vertical.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
         vertical.setMinimumSectionSize(em(1.4))
         vertical.setDefaultSectionSize(em(1.8))
 
