@@ -47,44 +47,6 @@ STATUS_ROWS = [
 ]
 
 
-class _RightColumn(QWidget):
-    """Делит правую колонку между статусами, результатами и журналом."""
-
-    def __init__(self, spacing: int, parent=None) -> None:
-        super().__init__(parent)
-        self._spacing = spacing
-        self._sections: tuple[QWidget, QWidget, QWidget] | None = None
-
-    def set_sections(
-        self, status: QWidget, results: QWidget, bottom: QWidget
-    ) -> None:
-        self._sections = (status, results, bottom)
-        status.setMinimumHeight(em(25))
-        self._apply()
-
-    def resizeEvent(self, event) -> None:
-        super().resizeEvent(event)
-        self._apply()
-
-    def _apply(self) -> None:
-        if self._sections is None:
-            return
-        status, results, bottom = self._sections
-        usable = self.height() - self._spacing * 2
-        if usable <= 0:
-            return
-
-        results_max = max(
-            round(usable * 0.24), results.minimumSizeHint().height()
-        )
-        bottom_max = max(round(usable * 0.23), bottom.minimumSizeHint().height())
-        overflow = em(25) + results_max + bottom_max - usable
-        if overflow > 0:
-            bottom_max = max(bottom.minimumSizeHint().height(), bottom_max - overflow)
-        results.setMaximumHeight(results_max)
-        bottom.setMaximumHeight(bottom_max)
-
-
 class HomePage(QWidget):
     """Главный экран макета."""
 
@@ -130,7 +92,7 @@ class HomePage(QWidget):
         # ------------------------------------------------------------------
         # Справа — статусы, результаты и нижний ряд
         # ------------------------------------------------------------------
-        right = _RightColumn(em(0.45))
+        right = QWidget()
         right_layout = QVBoxLayout(right)
         right_layout.setContentsMargins(0, 0, 0, 0)
         right_layout.setSpacing(em(0.45))
@@ -149,7 +111,7 @@ class HomePage(QWidget):
         self.quick_setup_panel = quick_panel
         status_row_layout.addWidget(quick_panel, 1)
 
-        right_layout.addWidget(status_row, 47)
+        right_layout.addWidget(status_row, 32)
 
         results_panel = SectionPanel("Результаты инспекции")
         self.results_tabs = QTabWidget()
@@ -160,7 +122,7 @@ class HomePage(QWidget):
         for camera in CAMERAS:
             self.results_tabs.addTab(ResultsView(camera), camera)
         results_panel.body.addWidget(self.results_tabs, 1)
-        right_layout.addWidget(results_panel, 27)
+        right_layout.addWidget(results_panel, 33)
 
         bottom = QWidget()
         bottom_layout = QHBoxLayout(bottom)
@@ -180,9 +142,7 @@ class HomePage(QWidget):
         assignments_panel.body.addWidget(self.assignments, 1)
         bottom_layout.addWidget(assignments_panel, 1)
 
-        right_layout.addWidget(bottom, 26)
-
-        right.set_sections(status_row, results_panel, bottom)
+        right_layout.addWidget(bottom, 35)
 
         layout.addWidget(images_panel, 45)
         layout.addWidget(right, 55)

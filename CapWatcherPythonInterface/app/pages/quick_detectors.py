@@ -121,7 +121,8 @@ class QuickDetectorSetup(QWidget):
             self.camera_combo.addItem(camera.label, camera)
         self.camera_combo.setMinimumWidth(em(11))
         self.camera_combo.currentIndexChanged.connect(lambda _index: self.refresh())
-        camera_row.addWidget(self.camera_combo, 1)
+        camera_row.addWidget(self.camera_combo)
+        camera_row.addStretch(1)
         layout.addLayout(camera_row)
 
         columns = QHBoxLayout()
