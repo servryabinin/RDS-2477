@@ -96,10 +96,21 @@ class HomePage(QWidget):
         right_layout.setContentsMargins(0, 0, 0, 0)
         right_layout.setSpacing(em(0.45))
 
+        status_row = QWidget()
+        status_row_layout = QHBoxLayout(status_row)
+        status_row_layout.setContentsMargins(0, 0, 0, 0)
+        status_row_layout.setSpacing(em(0.45))
+
         status_panel = SectionPanel("Статусы оборудования")
         self.status_table = StatusTable(STATUS_ROWS)
         status_panel.body.addWidget(self.status_table, 1)
-        right_layout.addWidget(status_panel, 32)
+        status_row_layout.addWidget(status_panel, 1)
+
+        quick_panel = SectionPanel("Быстрая настройка детекторов по камерам")
+        self.quick_setup_panel = quick_panel
+        status_row_layout.addWidget(quick_panel, 1)
+
+        right_layout.addWidget(status_row, 32)
 
         results_panel = SectionPanel("Результаты инспекции")
         self.results_tabs = QTabWidget()
