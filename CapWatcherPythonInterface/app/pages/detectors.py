@@ -59,6 +59,7 @@ class DetectorsPage(QWidget):
         self.detectors_repo.ensure()
         self._save_flow = SettingsSaveFlow(DETECTOR_SETTINGS_KIND)
         self.current_settings = DetectorSettings()
+        self._quick_dirty = False
 
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
@@ -202,6 +203,21 @@ class DetectorsPage(QWidget):
                 )
         finally:
             self._suspend = False
+
+    def mark_external_change(self, camera=None, name: str | None = None) -> None:
+        """Отмечает, что файл текущего детектора изменён на главной странице."""
+        if camera is not None and camera != self._current_camera():
+            return
+        if name is not None and name != self.current_settings.name:
+            return
+        self._quick_dirty = True
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if self._quick_dirty:
+            self._quick_dirty = False
+            self._refresh_detector_combo(select_name=self.current_settings.name)
+            self._update_result_image()
 
     def _save_detector_settings(self) -> None:
         settings = self.current_settings

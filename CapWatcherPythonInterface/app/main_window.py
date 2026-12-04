@@ -37,6 +37,9 @@ class MainWindow(QMainWindow):
 
         self.recipes.set_home(self.home)
         self.detectors.set_home(self.home)
+        self.home.quick_setup.settingsSaved.connect(
+            self.detectors.mark_external_change
+        )
 
         self.tabs.addTab(self.home, "Главная")
         self.tabs.addTab(self.recipes, "Рецепты")
