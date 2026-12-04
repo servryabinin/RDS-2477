@@ -326,6 +326,7 @@ class DetectorsPage(QWidget):
         self.final_image.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         panel.body.addWidget(self.final_image)
 
+        panel.body.addSpacing(em(0.9))
         panel.body.addWidget(caption("Обнаруженные дефекты"))
         self.status_table = QTableWidget(5, 2)
         self.status_table.setHorizontalHeaderLabels(["Детектор", "Статус"])
@@ -336,16 +337,11 @@ class DetectorsPage(QWidget):
         self.status_table.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
         self.status_table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.status_table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.status_table.verticalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
-        self.status_table.verticalHeader().setDefaultSectionSize(em(1.9))
+        self.status_table.verticalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.status_table.setStyleSheet(
             "QTableWidget { font-size: 10.5pt; }"
             "QHeaderView::section { font-size: 10pt; padding: 5px 8px; }"
         )
-        header_height = max(
-            self.status_table.horizontalHeader().sizeHint().height(), em(2.1)
-        )
-        self.status_table.setFixedHeight(header_height + em(1.9) * 5 + 2)
         self._status_rows = ["Овальность", "Вкрапления", "Непрокрас", "Облой", "Недолив"]
         for row, name in enumerate(self._status_rows):
             self.status_table.setItem(row, 0, QTableWidgetItem(name))
@@ -353,8 +349,7 @@ class DetectorsPage(QWidget):
             item.setForeground(QColor(150, 150, 150))
             item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             self.status_table.setItem(row, 1, item)
-        panel.body.addWidget(self.status_table)
-        panel.body.addStretch(1)
+        panel.body.addWidget(self.status_table, 1)
         return panel
 
     # ------------------------------------------------------------------

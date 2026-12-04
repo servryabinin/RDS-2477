@@ -139,8 +139,8 @@ class UnderfillDialog(BaseDefectDialog):
             grid.setColumnStretch(col, 1)
         self.content.addLayout(grid)
 
-        # В 1.5 раза уже исходного окна (было 130em).
-        self.setFixedWidth(em(88))
+        # В 1.5 раза шире исходного окна.
+        self.setFixedWidth(em(132))
         self.adjustSize()
 
     def collect_settings(self) -> UnderfillDefectSettings:

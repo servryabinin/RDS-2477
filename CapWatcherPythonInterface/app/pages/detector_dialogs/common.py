@@ -126,7 +126,7 @@ def param_table(rows: list[tuple[str, QWidget]]) -> QTableWidget:
     table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
     table.setWordWrap(True)
     table.setMinimumWidth(0)
-    table.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+    table.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
 
     header = table.horizontalHeader()
     header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
@@ -135,8 +135,7 @@ def param_table(rows: list[tuple[str, QWidget]]) -> QTableWidget:
     header.setMinimumSectionSize(em(2))
 
     vertical = table.verticalHeader()
-    vertical.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
-    vertical.setDefaultSectionSize(em(PARAM_ROW_EM))
+    vertical.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
     vertical.setMinimumSectionSize(em(PARAM_ROW_EM))
 
     for index, (label, widget) in enumerate(rows):
@@ -169,7 +168,7 @@ def param_table(rows: list[tuple[str, QWidget]]) -> QTableWidget:
     )
 
     header_height = max(table.horizontalHeader().sizeHint().height(), em(PARAM_HEADER_EM))
-    table.setFixedHeight(header_height + em(PARAM_ROW_EM) * len(rows) + 2)
+    table.setMinimumHeight(header_height + em(PARAM_ROW_EM) * len(rows) + 2)
     return table
 
 
@@ -214,11 +213,15 @@ class StageTile(QFrame):
         area_layout.setSpacing(0)
 
         if params:
-            area_layout.addWidget(param_table(params))
+            area_layout.addWidget(param_table(params), 1)
         if bottom_widget is not None:
             bottom_widget.setParent(self.params_area)
-            area_layout.addWidget(bottom_widget)
-        area_layout.addStretch(1)
+            if not params:
+                area_layout.addStretch(1)
+                area_layout.addWidget(bottom_widget)
+                area_layout.addStretch(1)
+            else:
+                area_layout.addWidget(bottom_widget)
         layout.addWidget(self.params_area)
 
     def set_image(self, image) -> None:

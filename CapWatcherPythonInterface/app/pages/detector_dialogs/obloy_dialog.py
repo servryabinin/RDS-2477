@@ -104,8 +104,8 @@ class ObloyDialog(BaseDefectDialog):
             grid.setColumnStretch(col, 1)
         self.content.addLayout(grid)
 
-        # В 1.5 раза уже исходного окна (было 140em).
-        self.setFixedWidth(em(94))
+        # В 1.5 раза шире исходного окна.
+        self.setFixedWidth(em(141))
         self.adjustSize()
 
     def collect_settings(self) -> ObloyDefectSettings:
