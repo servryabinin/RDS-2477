@@ -42,7 +42,8 @@ class ObloyDialog(BaseDefectDialog):
 
     def _build(self) -> None:
         max_rows = 4
-        image_height = 7.0
+        image_height = 11.0
+        columns = 4
 
         grid = QGridLayout()
         grid.setContentsMargins(0, 0, 0, 0)
@@ -99,13 +100,15 @@ class ObloyDialog(BaseDefectDialog):
             self.t_original, self.t_zone, self.t_mask, self.t_blur,
             self.t_filtered, self.t_morph, self.t_limits, self.t_result,
         ]
-        for col, tile in enumerate(tiles):
-            grid.addWidget(tile, 0, col)
+        for index, tile in enumerate(tiles):
+            row, col = divmod(index, columns)
+            grid.addWidget(tile, row, col)
+        for col in range(columns):
             grid.setColumnStretch(col, 1)
         self.content.addLayout(grid)
 
-        # В 1.5 раза шире исходного окна.
-        self.setFixedWidth(em(141))
+        # Ширина как в исходном окне; крупные изображения — за счёт двух рядов.
+        self.setFixedWidth(em(94))
         self.adjustSize()
 
     def collect_settings(self) -> ObloyDefectSettings:
