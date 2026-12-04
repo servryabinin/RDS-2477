@@ -10,9 +10,9 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QSizePolicy,
+    QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
-    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -106,6 +106,21 @@ class QuickDetectorSetup(QWidget):
         camera_row.addStretch(1)
         layout.addLayout(camera_row)
 
+        detector_row = QHBoxLayout()
+        detector_row.setContentsMargins(0, 0, 0, 0)
+        detector_row.setSpacing(em(0.35))
+        detector_row.addWidget(QLabel("Детектор:"))
+
+        self.detector_combo = QComboBox()
+        self.detector_combo.setObjectName("WhiteCombo")
+        self.detector_combo.setMinimumWidth(em(11))
+        self.detector_combo.addItems(
+            ["Овальность", "Вкрапления", "Непрокрас", "Облой", "Недолив"]
+        )
+        detector_row.addWidget(self.detector_combo)
+        detector_row.addStretch(1)
+        layout.addLayout(detector_row)
+
         self.ovality_threshold = dspin(0.96, 0.0, 1.0, 3, 0.001)
         self.inclusion_radius = dspin(0.95, 0.0, 1.0, 3, 0.001)
         self.inclusion_min_area = spin(10, 0, 1_000_000)
@@ -118,16 +133,16 @@ class QuickDetectorSetup(QWidget):
         self.underfill_radius = dspin(0.8, 0.0, 1.0, 3, 0.001)
         self.underfill_corrugations = spin(48, 0, 999)
 
-        self.detector_tabs = QTabWidget()
-        self.detector_tabs.setObjectName("CompactTabs")
-        self.detector_tabs.setDocumentMode(True)
-        self.detector_tabs.setUsesScrollButtons(True)
-        self.detector_tabs.addTab(self._ovality_tab(), "Овальность")
-        self.detector_tabs.addTab(self._inclusion_tab(), "Вкрапления")
-        self.detector_tabs.addTab(self._inpaint_tab(), "Непрокрас")
-        self.detector_tabs.addTab(self._obloy_tab(), "Облой")
-        self.detector_tabs.addTab(self._underfill_tab(), "Недолив")
-        layout.addWidget(self.detector_tabs, 1)
+        self.detector_stack = QStackedWidget()
+        self.detector_stack.addWidget(self._ovality_tab())
+        self.detector_stack.addWidget(self._inclusion_tab())
+        self.detector_stack.addWidget(self._inpaint_tab())
+        self.detector_stack.addWidget(self._obloy_tab())
+        self.detector_stack.addWidget(self._underfill_tab())
+        self.detector_combo.currentIndexChanged.connect(
+            self.detector_stack.setCurrentIndex
+        )
+        layout.addWidget(self.detector_stack, 1)
 
         for widget in (
             self.ovality_threshold,
