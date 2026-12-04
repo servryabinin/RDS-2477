@@ -587,7 +587,7 @@ class StatusTable(QTableWidget):
 
         vertical = self.verticalHeader()
         vertical.setVisible(False)
-        vertical.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
+        vertical.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         vertical.setMinimumSectionSize(em(1.4))
         vertical.setDefaultSectionSize(em(1.8))
 
@@ -655,7 +655,7 @@ class DefectTable(QTableWidget):
 
         vertical = self.verticalHeader()
         vertical.setVisible(False)
-        vertical.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
+        vertical.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         vertical.setMinimumSectionSize(em(1.4))
         vertical.setDefaultSectionSize(em(1.8))
 
@@ -699,7 +699,7 @@ class GeneralResultsTable(QTableWidget):
 
         vertical = self.verticalHeader()
         vertical.setVisible(False)
-        vertical.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
+        vertical.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         vertical.setMinimumSectionSize(em(1.4))
         vertical.setDefaultSectionSize(em(1.8))
 
@@ -777,7 +777,7 @@ class AssignmentsPanel(QWidget):
 
         vertical = self.table.verticalHeader()
         vertical.setVisible(False)
-        vertical.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
+        vertical.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         vertical.setMinimumSectionSize(em(1.4))
         vertical.setDefaultSectionSize(em(1.8))
 

@@ -112,7 +112,7 @@ class HomePage(QWidget):
         status_row_layout.addWidget(quick_panel, 2)
 
         status_row.setFixedHeight(em(18))
-        right_layout.addWidget(status_row, 0)
+        right_layout.addWidget(status_row, 1)
 
         results_panel = SectionPanel("Результаты инспекции")
         self.results_tabs = QTabWidget()

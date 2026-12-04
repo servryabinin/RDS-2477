@@ -54,7 +54,7 @@ MORPH_SHAPES = [
 # Единые высоты строк таблиц параметров во всех блоках окна.
 PARAM_TITLE_EM = 2.3
 PARAM_HEADER_EM = 1.7
-PARAM_ROW_EM = 1.8
+PARAM_ROW_EM = 2.1
 
 
 def enum_combo(options: list[tuple[str, int]], value: int | None = None) -> QComboBox:
@@ -135,7 +135,7 @@ def param_table(rows: list[tuple[str, QWidget]]) -> QTableWidget:
     header.setMinimumSectionSize(em(2))
 
     vertical = table.verticalHeader()
-    vertical.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
+    vertical.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
     vertical.setDefaultSectionSize(em(PARAM_ROW_EM))
     vertical.setMinimumSectionSize(em(PARAM_ROW_EM))
 
