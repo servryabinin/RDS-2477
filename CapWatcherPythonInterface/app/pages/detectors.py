@@ -328,6 +328,7 @@ class DetectorsPage(QWidget):
 
         panel.body.addSpacing(em(0.9))
         panel.body.addWidget(caption("Обнаруженные дефекты"))
+        panel.body.addSpacing(em(0.9))
         self.status_table = QTableWidget(5, 2)
         self.status_table.setHorizontalHeaderLabels(["Детектор", "Статус"])
         self.status_table.verticalHeader().setVisible(False)

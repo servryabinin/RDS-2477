@@ -54,7 +54,7 @@ MORPH_SHAPES = [
 # Единые высоты строк таблиц параметров во всех блоках окна.
 PARAM_TITLE_EM = 2.3
 PARAM_HEADER_EM = 1.7
-PARAM_ROW_EM = 1.75
+PARAM_ROW_EM = 2.1
 
 
 def enum_combo(options: list[tuple[str, int]], value: int | None = None) -> QComboBox:
@@ -126,7 +126,7 @@ def param_table(rows: list[tuple[str, QWidget]]) -> QTableWidget:
     table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
     table.setWordWrap(True)
     table.setMinimumWidth(0)
-    table.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
+    table.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
 
     header = table.horizontalHeader()
     header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
@@ -135,7 +135,8 @@ def param_table(rows: list[tuple[str, QWidget]]) -> QTableWidget:
     header.setMinimumSectionSize(em(2))
 
     vertical = table.verticalHeader()
-    vertical.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+    vertical.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
+    vertical.setDefaultSectionSize(em(PARAM_ROW_EM))
     vertical.setMinimumSectionSize(em(PARAM_ROW_EM))
 
     for index, (label, widget) in enumerate(rows):
@@ -151,6 +152,7 @@ def param_table(rows: list[tuple[str, QWidget]]) -> QTableWidget:
         widget.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         layout.addWidget(widget)
         table.setCellWidget(index, 1, holder)
+        table.setRowHeight(index, em(PARAM_ROW_EM))
 
     table.setStyleSheet(
         f"QTableWidget#ParamTable {{"
@@ -168,7 +170,7 @@ def param_table(rows: list[tuple[str, QWidget]]) -> QTableWidget:
     )
 
     header_height = max(table.horizontalHeader().sizeHint().height(), em(PARAM_HEADER_EM))
-    table.setMinimumHeight(header_height + em(PARAM_ROW_EM) * len(rows) + 2)
+    table.setFixedHeight(header_height + em(PARAM_ROW_EM) * len(rows) + 2)
     return table
 
 
@@ -213,7 +215,8 @@ class StageTile(QFrame):
         area_layout.setSpacing(0)
 
         if params:
-            area_layout.addWidget(param_table(params), 1)
+            area_layout.addWidget(param_table(params))
+            area_layout.addStretch(1)
         if bottom_widget is not None:
             bottom_widget.setParent(self.params_area)
             if not params:

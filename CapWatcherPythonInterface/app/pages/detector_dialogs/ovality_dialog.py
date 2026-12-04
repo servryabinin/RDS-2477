@@ -20,7 +20,7 @@ class OvalityDialog(BaseDefectDialog):
 
     def _build(self) -> None:
         max_rows = 1
-        image_height = 8.0
+        image_height = 18.0
 
         grid = QGridLayout()
         grid.setContentsMargins(0, 0, 0, 0)
@@ -49,7 +49,7 @@ class OvalityDialog(BaseDefectDialog):
             grid.setColumnStretch(col, 1)
         self.content.addLayout(grid)
 
-        self.setFixedWidth(em(60))
+        self.setFixedWidth(em(100))
         self.adjustSize()
 
     def collect_settings(self) -> OvalityDefectSettings:
