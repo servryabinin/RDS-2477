@@ -111,6 +111,7 @@ class HomePage(QWidget):
         self.quick_setup_panel = quick_panel
         status_row_layout.addWidget(quick_panel, 2)
 
+        status_row.setFixedHeight(em(18))
         right_layout.addWidget(status_row, 0)
 
         results_panel = SectionPanel("Результаты инспекции")
