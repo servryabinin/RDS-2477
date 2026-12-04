@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QSizePolicy,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -125,18 +126,6 @@ class QuickDetectorSetup(QWidget):
         camera_row.addStretch(1)
         layout.addLayout(camera_row)
 
-        columns = QHBoxLayout()
-        columns.setContentsMargins(0, 0, 0, 0)
-        columns.setSpacing(em(0.4))
-
-        left = QVBoxLayout()
-        left.setContentsMargins(0, 0, 0, 0)
-        left.setSpacing(em(0.4))
-
-        right = QVBoxLayout()
-        right.setContentsMargins(0, 0, 0, 0)
-        right.setSpacing(em(0.4))
-
         self.ovality_threshold = dspin(0.96, 0.0, 1.0, 3, 0.001)
         self.inclusion_radius = dspin(0.95, 0.0, 1.0, 3, 0.001)
         self.inclusion_min_area = spin(10, 0, 1_000_000)
@@ -149,47 +138,15 @@ class QuickDetectorSetup(QWidget):
         self.underfill_radius = dspin(0.8, 0.0, 1.0, 3, 0.001)
         self.underfill_corrugations = spin(48, 0, 999)
 
-        ovality = DetectorParamCard("Овальность")
-        ovality.add_param("Коэффициент овальности:", self.ovality_threshold)
-        left.addWidget(ovality, 13)
-
-        obloy = DetectorParamCard("Облой")
-        obloy.add_param("Смещение от контура крышки:", self.obloy_offset)
-        obloy.add_param("Минимальная площадь облоя:", self.obloy_min_area)
-        left.addWidget(obloy, 20)
-
-        underfill = DetectorParamCard("Недолив")
-        underfill.add_param(
-            "Часть радиуса для обрезки коронки:", self.underfill_radius
+        self.detector_tabs = QTabWidget()
+        self.detector_tabs.setObjectName("CompactTabs")
+        self.detector_tabs.setDocumentMode(True)
+        self.detector_tabs.setUsesScrollButtons(True)
+        self.detector_tabs.addTab(
+            self._color_tab(), "Бесцветная / цветная крышка"
         )
-        underfill.add_param(
-            "Количество зубцов на коронке:", self.underfill_corrugations
-        )
-        left.addWidget(underfill, 20)
-
-        inclusion = DetectorParamCard("Вкрапления")
-        inclusion.add_param(
-            "Коэффициент от радиуса крышки:", self.inclusion_radius, 0, 0
-        )
-        inclusion.add_param(
-            "Минимальная площадь вкрапления:", self.inclusion_min_area, 1, 0
-        )
-        inclusion.add_param(
-            "Максимальная площадь вкрапления:", self.inclusion_max_area, 0, 1
-        )
-        inclusion.add_param(
-            "Коэффициент округлости вкраплений:", self.inclusion_roundness, 1, 1
-        )
-        right.addWidget(inclusion, 19)
-
-        inpaint = DetectorParamCard("Непрокрас")
-        inpaint.add_param("Минимальная площадь непрокраса:", self.inpaint_min_area)
-        inpaint.add_param("Близость к белому (от 1 до 255):", self.inpaint_white)
-        right.addWidget(inpaint, 11)
-
-        columns.addLayout(left, 1)
-        columns.addLayout(right, 1)
-        layout.addLayout(columns, 1)
+        self.detector_tabs.addTab(self._black_tab(), "Чёрная крышка")
+        layout.addWidget(self.detector_tabs, 1)
 
         for widget in (
             self.ovality_threshold,
@@ -207,6 +164,80 @@ class QuickDetectorSetup(QWidget):
             widget.valueChanged.connect(lambda *_args: self._save_changes())
 
         self.refresh()
+
+    def _color_tab(self) -> QWidget:
+        tab = QWidget()
+        columns = QHBoxLayout(tab)
+        columns.setContentsMargins(0, em(0.25), 0, 0)
+        columns.setSpacing(em(0.4))
+
+        left = QVBoxLayout()
+        left.setContentsMargins(0, 0, 0, 0)
+        left.setSpacing(em(0.4))
+
+        right = QVBoxLayout()
+        right.setContentsMargins(0, 0, 0, 0)
+        right.setSpacing(em(0.4))
+
+        ovality = DetectorParamCard("Овальность")
+        ovality.add_param("Коэффициент овальности:", self.ovality_threshold)
+        left.addWidget(ovality, 1)
+
+        inclusion = DetectorParamCard("Вкрапления")
+        inclusion.add_param(
+            "Коэффициент от радиуса крышки:", self.inclusion_radius, 0, 0
+        )
+        inclusion.add_param(
+            "Минимальная площадь вкрапления:", self.inclusion_min_area, 1, 0
+        )
+        inclusion.add_param(
+            "Максимальная площадь вкрапления:", self.inclusion_max_area, 0, 1
+        )
+        inclusion.add_param(
+            "Коэффициент округлости вкраплений:", self.inclusion_roundness, 1, 1
+        )
+        right.addWidget(inclusion, 1)
+
+        inpaint = DetectorParamCard("Непрокрас")
+        inpaint.add_param("Минимальная площадь непрокраса:", self.inpaint_min_area)
+        inpaint.add_param("Близость к белому (от 1 до 255):", self.inpaint_white)
+        right.addWidget(inpaint, 1)
+
+        columns.addLayout(left, 1)
+        columns.addLayout(right, 1)
+        return tab
+
+    def _black_tab(self) -> QWidget:
+        tab = QWidget()
+        columns = QHBoxLayout(tab)
+        columns.setContentsMargins(0, em(0.25), 0, 0)
+        columns.setSpacing(em(0.4))
+
+        left = QVBoxLayout()
+        left.setContentsMargins(0, 0, 0, 0)
+        left.setSpacing(em(0.4))
+
+        right = QVBoxLayout()
+        right.setContentsMargins(0, 0, 0, 0)
+        right.setSpacing(em(0.4))
+
+        obloy = DetectorParamCard("Облой")
+        obloy.add_param("Смещение от контура крышки:", self.obloy_offset)
+        obloy.add_param("Минимальная площадь облоя:", self.obloy_min_area)
+        left.addWidget(obloy, 1)
+
+        underfill = DetectorParamCard("Недолив")
+        underfill.add_param(
+            "Часть радиуса для обрезки коронки:", self.underfill_radius
+        )
+        underfill.add_param(
+            "Количество зубцов на коронке:", self.underfill_corrugations
+        )
+        right.addWidget(underfill, 1)
+
+        columns.addLayout(left, 1)
+        columns.addLayout(right, 1)
+        return tab
 
     def _current_camera(self) -> CameraType:
         value = self.camera_combo.currentData()

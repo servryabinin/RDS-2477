@@ -105,13 +105,13 @@ class HomePage(QWidget):
         status_panel = SectionPanel("Статусы оборудования")
         self.status_table = StatusTable(STATUS_ROWS)
         status_panel.body.addWidget(self.status_table, 1)
-        status_row_layout.addWidget(status_panel, 1)
+        status_row_layout.addWidget(status_panel, 3)
 
         quick_panel = SectionPanel("Быстрая настройка детекторов по камерам")
         self.quick_setup_panel = quick_panel
-        status_row_layout.addWidget(quick_panel, 1)
+        status_row_layout.addWidget(quick_panel, 2)
 
-        right_layout.addWidget(status_row, 32)
+        right_layout.addWidget(status_row, 29)
 
         results_panel = SectionPanel("Результаты инспекции")
         self.results_tabs = QTabWidget()
@@ -122,7 +122,7 @@ class HomePage(QWidget):
         for camera in CAMERAS:
             self.results_tabs.addTab(ResultsView(camera), camera)
         results_panel.body.addWidget(self.results_tabs, 1)
-        right_layout.addWidget(results_panel, 33)
+        right_layout.addWidget(results_panel, 35)
 
         bottom = QWidget()
         bottom_layout = QHBoxLayout(bottom)
@@ -142,7 +142,7 @@ class HomePage(QWidget):
         assignments_panel.body.addWidget(self.assignments, 1)
         bottom_layout.addWidget(assignments_panel, 1)
 
-        right_layout.addWidget(bottom, 35)
+        right_layout.addWidget(bottom, 36)
 
         layout.addWidget(images_panel, 45)
         layout.addWidget(right, 55)
