@@ -6,11 +6,12 @@ from typing import Callable
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QComboBox,
-    QFrame,
-    QGridLayout,
     QHBoxLayout,
+    QHeaderView,
     QLabel,
     QSizePolicy,
+    QTableWidget,
+    QTableWidgetItem,
     QTabWidget,
     QVBoxLayout,
     QWidget,
@@ -27,69 +28,48 @@ from ..theme import em
 from ..widgets import dspin, spin
 
 
-class DetectorParamCard(QFrame):
-    """Компактный блок параметров одного детектора."""
+def _param_table(rows: list[tuple[str, QWidget]]) -> QTableWidget:
+    table = QTableWidget(len(rows), 2)
+    table.setHorizontalHeaderLabels(["Тип параметра", "Значение параметра"])
+    table.setObjectName("ResultsTable")
+    table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+    table.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
+    table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+    table.setAlternatingRowColors(True)
+    table.setShowGrid(False)
+    table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+    table.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+    table.setMinimumHeight(0)
 
-    def __init__(self, title: str, parent=None) -> None:
-        super().__init__(parent)
-        self.setObjectName("StageCard")
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+    header = table.horizontalHeader()
+    header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+    header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+    header.setHighlightSections(False)
 
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(em(0.25), em(0.15), em(0.25), em(0.15))
-        outer.setSpacing(em(0.15))
+    vertical = table.verticalHeader()
+    vertical.setVisible(False)
+    vertical.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+    vertical.setMinimumSectionSize(em(1.4))
+    vertical.setDefaultSectionSize(em(1.8))
 
-        self.title = QLabel(title)
-        self.title.setObjectName("Caption")
-        self.title.setAlignment(
-            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
-        )
-        self.title.setWordWrap(True)
-        outer.addWidget(self.title)
-
-        self.body = QGridLayout()
-        self.body.setContentsMargins(0, 0, 0, 0)
-        self.body.setHorizontalSpacing(em(0.2))
-        self.body.setVerticalSpacing(em(0.1))
-        self.body.setColumnStretch(0, 1)
-        self.body.setColumnStretch(1, 1)
-        outer.addLayout(self.body, 1)
-        self._next_row = 0
-
-    def add_param(
-        self,
-        label: str,
-        widget: QWidget,
-        column: int | None = None,
-        row: int | None = None,
-    ) -> None:
-        host = QWidget()
-        host.setMinimumWidth(0)
-        host.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        layout = QVBoxLayout(host)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(em(0.03))
-
-        caption = QLabel(label)
-        caption.setObjectName("ParamLabel")
-        caption.setWordWrap(True)
-        caption.setMinimumWidth(0)
-        caption.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
-        caption.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignBottom)
-        layout.addWidget(caption)
+    for row, (label, widget) in enumerate(rows):
+        name_item = QTableWidgetItem(label)
+        name_item.setFlags(Qt.ItemFlag.ItemIsEnabled)
+        table.setItem(row, 0, name_item)
 
         widget.setMinimumWidth(0)
         widget.setMaximumHeight(em(1.6))
         widget.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-        layout.addWidget(widget)
 
-        if column is None:
-            self.body.addWidget(host, self._next_row, 0, 1, 2)
-            self._next_row += 1
-            self.body.setRowStretch(self._next_row, 1)
-        else:
-            self.body.addWidget(host, row or 0, column)
-            self.body.setRowStretch((row or 0) + 1, 1)
+        holder = QWidget()
+        holder.setObjectName("TableCell")
+        cell = QHBoxLayout(holder)
+        cell.setContentsMargins(em(0.3), em(0.1), em(0.3), em(0.1))
+        cell.setSpacing(0)
+        cell.addWidget(widget)
+        table.setCellWidget(row, 1, holder)
+
+    return table
 
 
 class QuickDetectorSetup(QWidget):
@@ -166,56 +146,62 @@ class QuickDetectorSetup(QWidget):
 
         self.refresh()
 
-    def _wrap_tab(self, card: DetectorParamCard) -> QWidget:
+    def _wrap_tab(self, table: QTableWidget) -> QWidget:
         tab = QWidget()
         layout = QVBoxLayout(tab)
         layout.setContentsMargins(0, em(0.25), 0, 0)
         layout.setSpacing(0)
-        layout.addWidget(card, 1)
+        layout.addWidget(table, 1)
         return tab
 
     def _ovality_tab(self) -> QWidget:
-        card = DetectorParamCard("Овальность")
-        card.add_param("Коэффициент овальности:", self.ovality_threshold)
-        return self._wrap_tab(card)
+        return self._wrap_tab(
+            _param_table(
+                [("Коэффициент овальности:", self.ovality_threshold)]
+            )
+        )
 
     def _inclusion_tab(self) -> QWidget:
-        card = DetectorParamCard("Вкрапления")
-        card.add_param(
-            "Коэффициент от радиуса крышки:", self.inclusion_radius, 0, 0
+        return self._wrap_tab(
+            _param_table(
+                [
+                    ("Коэффициент от радиуса крышки:", self.inclusion_radius),
+                    ("Минимальная площадь вкрапления:", self.inclusion_min_area),
+                    ("Максимальная площадь вкрапления:", self.inclusion_max_area),
+                    ("Коэффициент округлости вкраплений:", self.inclusion_roundness),
+                ]
+            )
         )
-        card.add_param(
-            "Минимальная площадь вкрапления:", self.inclusion_min_area, 1, 0
-        )
-        card.add_param(
-            "Максимальная площадь вкрапления:", self.inclusion_max_area, 0, 1
-        )
-        card.add_param(
-            "Коэффициент округлости вкраплений:", self.inclusion_roundness, 1, 1
-        )
-        return self._wrap_tab(card)
 
     def _inpaint_tab(self) -> QWidget:
-        card = DetectorParamCard("Непрокрас")
-        card.add_param("Минимальная площадь непрокраса:", self.inpaint_min_area)
-        card.add_param("Близость к белому (от 1 до 255):", self.inpaint_white)
-        return self._wrap_tab(card)
+        return self._wrap_tab(
+            _param_table(
+                [
+                    ("Минимальная площадь непрокраса:", self.inpaint_min_area),
+                    ("Близость к белому (от 1 до 255):", self.inpaint_white),
+                ]
+            )
+        )
 
     def _obloy_tab(self) -> QWidget:
-        card = DetectorParamCard("Облой")
-        card.add_param("Смещение от контура крышки:", self.obloy_offset)
-        card.add_param("Минимальная площадь облоя:", self.obloy_min_area)
-        return self._wrap_tab(card)
+        return self._wrap_tab(
+            _param_table(
+                [
+                    ("Смещение от контура крышки:", self.obloy_offset),
+                    ("Минимальная площадь облоя:", self.obloy_min_area),
+                ]
+            )
+        )
 
     def _underfill_tab(self) -> QWidget:
-        card = DetectorParamCard("Недолив")
-        card.add_param(
-            "Часть радиуса для обрезки коронки:", self.underfill_radius
+        return self._wrap_tab(
+            _param_table(
+                [
+                    ("Часть радиуса для обрезки коронки:", self.underfill_radius),
+                    ("Количество зубцов на коронке:", self.underfill_corrugations),
+                ]
+            )
         )
-        card.add_param(
-            "Количество зубцов на коронке:", self.underfill_corrugations
-        )
-        return self._wrap_tab(card)
 
     def _current_camera(self) -> CameraType:
         value = self.camera_combo.currentData()
