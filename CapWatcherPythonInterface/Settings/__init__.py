@@ -1,5 +1,6 @@
 """Настройки приложения и переиспользуемое JSON-хранилище."""
 from .camera import CAMERA_TYPES, CameraType
+from .defects import DefectType
 from .detector import DetectorSettings, DetectorSettingsRepository
 from .folders import (
     DETECTOR_SETTINGS_FOLDER,
@@ -20,6 +21,7 @@ __all__ = [
     "CameraType",
     "DETECTOR_SETTINGS_FOLDER",
     "DETECTOR_SETTINGS_KIND",
+    "DefectType",
     "DetectorSettings",
     "DetectorSettingsRepository",
     "JsonSettingsStore",

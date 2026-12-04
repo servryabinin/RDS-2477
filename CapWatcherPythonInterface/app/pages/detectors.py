@@ -32,6 +32,7 @@ from ImageProcessing.DefectProcessor import (
 )
 
 from Settings import (
+    DefectType,
     CAMERA_TYPES,
     DETECTOR_SETTINGS_KIND,
     CameraType,
@@ -314,7 +315,7 @@ class DetectorsPage(QWidget):
         panel = SectionPanel("Тестирование детекторов")
         panel.body.setSpacing(em(0.5))
 
-        names = ["Овальность", "Вкрапления", "Непрокрас", "Облой", "Недолив"]
+        names = [d.label for d in DefectType]
         handlers = [
             self._open_ovality,
             self._open_inclusion,
@@ -359,7 +360,7 @@ class DetectorsPage(QWidget):
             "QTableWidget { font-size: 10.5pt; }"
             "QHeaderView::section { font-size: 10pt; padding: 5px 8px; }"
         )
-        self._status_rows = ["Овальность", "Вкрапления", "Непрокрас", "Облой", "Недолив"]
+        self._status_rows = [d.label for d in DefectType]
         for row, name in enumerate(self._status_rows):
             self.status_table.setItem(row, 0, QTableWidgetItem(name))
             item = QTableWidgetItem("NONE")

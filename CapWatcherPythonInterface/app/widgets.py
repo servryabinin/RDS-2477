@@ -32,6 +32,7 @@ from PySide6.QtWidgets import (
 )
 
 from .assets import AspectImage, load_pixmap
+from Settings import DefectType
 from .theme import ACCENT, MUTED, OK_COLOR, em
 
 
@@ -630,7 +631,7 @@ class StatusTable(QTableWidget):
 # ---------------------------------------------------------------------------
 # Таблица дефектов
 # ---------------------------------------------------------------------------
-DEFECTS = ["Овальность", "Вкрапления", "Непрокрас", "Облой", "Недолив"]
+DEFECTS = [d.label for d in DefectType]
 
 
 class DefectTable(QTableWidget):

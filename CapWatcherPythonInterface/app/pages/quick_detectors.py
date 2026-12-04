@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 from Settings import (
     CAMERA_TYPES,
     CameraType,
+    DefectType,
     DetectorSettings,
     DetectorSettingsRepository,
 )
@@ -114,9 +115,7 @@ class QuickDetectorSetup(QWidget):
         self.detector_combo = QComboBox()
         self.detector_combo.setObjectName("WhiteCombo")
         self.detector_combo.setMinimumWidth(em(11))
-        self.detector_combo.addItems(
-            ["Овальность", "Вкрапления", "Непрокрас", "Облой", "Недолив"]
-        )
+        self.detector_combo.addItems([d.label for d in DefectType])
         detector_row.addWidget(self.detector_combo)
         detector_row.addStretch(1)
         layout.addLayout(detector_row)
