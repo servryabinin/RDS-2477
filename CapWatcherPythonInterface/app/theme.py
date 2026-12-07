@@ -174,6 +174,15 @@ QPushButton {{
 QPushButton:hover {{ background-color: {ACCENT_LIGHT}; }}
 QPushButton:pressed {{ background-color: {ACCENT_DARK}; }}
 QPushButton:disabled {{ background-color: {BORDER}; color: {MUTED}; }}
+QPushButton#Secondary:disabled,
+QPushButton#MutedButton:disabled,
+QPushButton#DarkButton:disabled,
+QPushButton#TileButton:disabled,
+QPushButton#TileButtonOn:disabled {{
+    background-color: {BORDER};
+    color: {MUTED};
+    border: 1px solid {BORDER_STRONG};
+}}
 
 QPushButton#Secondary {{
     background-color: transparent;
@@ -448,12 +457,21 @@ QTableCornerButton::section {{
     background: {SURFACE_ALT};
     border: none;
 }}
-QWidget#TableCell {{ background: transparent; }}
+QWidget#TableCell {{
+    background: transparent;
+    border-right: 1px solid {BORDER};
+}}
 QTableWidget#StatusTable, QTableWidget#ResultsTable {{
     font-size: 8pt;
 }}
-QTableWidget#StatusTable::item, QTableWidget#ResultsTable::item {{
+QTableWidget#StatusTable::item, QTableWidget#ResultsTable::item,
+QTableWidget#AssignmentsTable::item {{
     padding: 1px 6px;
+    border-right: 1px solid {BORDER};
+    border-bottom: 1px solid #EEF1F6;
+}}
+QTableWidget#AssignmentsTable::item {{
+    padding: 3px 4px;
 }}
 QTableWidget#StatusTable QHeaderView::section,
 QTableWidget#ResultsTable QHeaderView::section {{

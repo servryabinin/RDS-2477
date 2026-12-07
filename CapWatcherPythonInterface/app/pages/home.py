@@ -124,9 +124,17 @@ class HomePage(QWidget):
         self.results_tabs.setObjectName("CompactTabs")
         self.results_tabs.setDocumentMode(True)
         self.results_tabs.setUsesScrollButtons(True)
+        self.results_views: dict[str, ResultsView] = {}
         self.results_tabs.addTab(ResultsView("по всем камерам"), "Общие")
         for camera in CAMERAS:
-            self.results_tabs.addTab(ResultsView(camera), camera)
+            view = ResultsView(camera, allow_defect_toggles=True)
+            view.defect_table.defectToggled.connect(
+                lambda defect, checked, name=camera: self._on_defect_toggled(
+                    name, defect, checked
+                )
+            )
+            self.results_views[camera] = view
+            self.results_tabs.addTab(view, camera)
         results_panel.body.addWidget(self.results_tabs, 1)
         right_layout.addWidget(results_panel, 1)
 
@@ -176,6 +184,7 @@ class HomePage(QWidget):
         self.cameras.connectionChanged.connect(self._on_connection_changed)
         self.cameras.streamFailed.connect(self._on_stream_failed)
         self.cameras.refresh()
+        self._sync_controls()
 
     # ------------------------------------------------------------------
     # Управление
@@ -198,11 +207,19 @@ class HomePage(QWidget):
         self._update_camera_status(row)
         if status is ConnectionStatus.CONNECTED:
             self._append_log(f"{camera.label}: камера подключена")
+        self._sync_controls()
 
     def _on_stream_changed(self, row: int, enabled: bool) -> None:
         camera = CAMERA_TYPES[row]
         if enabled:
             if not self.cameras.start_stream(camera):
+                tile = self.tiles[row]
+                tile.blockSignals(True)
+                tile.set_stream(False)
+                tile.blockSignals(False)
+                self._update_camera_status(row)
+                self.streamsChanged.emit(self.active_streams())
+                self._sync_controls()
                 return
             self._append_log(f"{camera.label}: поток запущен")
         else:
@@ -215,6 +232,15 @@ class HomePage(QWidget):
     def _on_analysis_changed(self, row: int) -> None:
         self._update_camera_status(row)
         self._sync_controls()
+
+    def _on_defect_toggled(self, camera: str, defect: str, enabled: bool) -> None:
+        action = "включена" if enabled else "выключена"
+        self._append_log(f"{camera}: обработка дефекта «{defect}» {action}")
+
+    def enabled_defects(self, camera: str) -> set[str]:
+        """Дефекты, обработка которых включена для указанной камеры."""
+        view = self.results_views.get(camera)
+        return set() if view is None else view.defect_table.enabled_defects()
 
     def _on_stream_failed(self, camera: CameraType, message: str) -> None:
         row = self._row_for(camera)
@@ -229,11 +255,20 @@ class HomePage(QWidget):
         self._sync_controls()
 
     def _sync_controls(self) -> None:
-        self.assignments.set_streams_state(
-            all(tile.is_streaming() for tile in self.tiles)
+        total = len(self.tiles)
+        connected = sum(
+            1
+            for tile in self.tiles
+            if self.cameras.connection_status(tile.camera)
+            is ConnectionStatus.CONNECTED
         )
-        self.assignments.set_analysis_state(
-            all(tile.is_analysis_on() for tile in self.tiles)
+        streaming = sum(1 for tile in self.tiles if tile.is_streaming())
+        analysis_on = sum(1 for tile in self.tiles if tile.is_analysis_on())
+        self.assignments.update_inspection_controls(
+            total=total,
+            connected=connected,
+            streaming=streaming,
+            analysis_on=analysis_on,
         )
 
     def _update_camera_status(self, row: int) -> None:
@@ -257,19 +292,27 @@ class HomePage(QWidget):
 
     def start_all_streams(self) -> None:
         for tile in self.tiles:
-            tile.set_stream(True)
+            if (
+                not tile.is_streaming()
+                and self.cameras.connection_status(tile.camera)
+                is ConnectionStatus.CONNECTED
+            ):
+                tile.set_stream(True)
 
     def stop_all_streams(self) -> None:
         for tile in self.tiles:
-            tile.set_stream(False)
+            if tile.is_streaming():
+                tile.set_stream(False)
 
     def enable_all_analysis(self) -> None:
         for tile in self.tiles:
-            tile.set_analysis(True)
+            if tile.is_streaming() and not tile.is_analysis_on():
+                tile.set_analysis(True)
 
     def disable_all_analysis(self) -> None:
         for tile in self.tiles:
-            tile.set_analysis(False)
+            if tile.is_analysis_on():
+                tile.set_analysis(False)
 
     # ------------------------------------------------------------------
     # Назначения рецептов/детекторов

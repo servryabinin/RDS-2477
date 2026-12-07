@@ -330,6 +330,7 @@ class CameraTile(QFrame):
         self.stream_button.setObjectName("TileButton")
         self.analysis_button = QPushButton("Анализ: выкл")
         self.analysis_button.setObjectName("TileButton")
+        self.analysis_button.setEnabled(False)
         footer.addWidget(self.stream_button)
         footer.addWidget(self.analysis_button)
         layout.addLayout(footer)
@@ -356,6 +357,7 @@ class CameraTile(QFrame):
         self._stream = enabled
         if not enabled and self._analysis:
             self.set_analysis(False)
+        self.analysis_button.setEnabled(enabled)
         self.stream_button.setText("Поток: вкл" if enabled else "Поток: выкл")
         self.stream_button.setObjectName("TileButtonOn" if enabled else "TileButton")
         restyle(self.stream_button)
@@ -658,9 +660,19 @@ DEFECTS = [d.label for d in DefectType]
 
 
 class DefectTable(QTableWidget):
-    def __init__(self, parent=None) -> None:
-        super().__init__(len(DEFECTS), 4, parent)
-        self.setHorizontalHeaderLabels(["Дефект", "Кол-во", "Время", "Процент, %"])
+    defectToggled = Signal(str, bool)
+
+    def __init__(self, allow_toggles: bool = False, parent=None) -> None:
+        columns = 5 if allow_toggles else 4
+        super().__init__(len(DEFECTS), columns, parent)
+        self._allow_toggles = allow_toggles
+        self.defect_checks: dict[str, QCheckBox] = {}
+
+        headers = ["Дефект"]
+        if allow_toggles:
+            headers.append("✓")
+        headers.extend(["Кол-во", "Время", "Процент, %"])
+        self.setHorizontalHeaderLabels(headers)
         self.setObjectName("ResultsTable")
         self.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
@@ -673,8 +685,12 @@ class DefectTable(QTableWidget):
 
         header = self.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        for column in range(1, 4):
+        first_data_column = 2 if allow_toggles else 1
+        for column in range(first_data_column, columns):
             header.setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
+        if allow_toggles:
+            header.setSectionResizeMode(1, QHeaderView.ResizeMode.Fixed)
+            header.resizeSection(1, em(2.2))
         header.setHighlightSections(False)
 
         vertical = self.verticalHeader()
@@ -685,10 +701,44 @@ class DefectTable(QTableWidget):
 
         for row, defect in enumerate(DEFECTS):
             self.setItem(row, 0, QTableWidgetItem(defect))
-            for column in range(1, 4):
+            first_value_column = 1
+            if allow_toggles:
+                self.setCellWidget(row, 1, self._make_toggle(defect))
+                first_value_column = 2
+            for column in range(first_value_column, columns):
                 item = QTableWidgetItem("0")
                 item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
                 self.setItem(row, column, item)
+
+    def _make_toggle(self, defect: str) -> QWidget:
+        box = QCheckBox()
+        box.setChecked(True)
+        box.setToolTip(f"Обрабатывать дефект «{defect}»")
+        box.toggled.connect(
+            lambda checked, name=defect: self.defectToggled.emit(name, checked)
+        )
+        self.defect_checks[defect] = box
+
+        holder = QWidget()
+        holder.setObjectName("TableCell")
+        layout = QHBoxLayout(holder)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        layout.addStretch(1)
+        layout.addWidget(box)
+        layout.addStretch(1)
+        return holder
+
+    def is_defect_enabled(self, defect: str) -> bool:
+        box = self.defect_checks.get(defect)
+        return True if box is None else box.isChecked()
+
+    def enabled_defects(self) -> set[str]:
+        return {
+            defect
+            for defect, box in self.defect_checks.items()
+            if box.isChecked()
+        }
 
 
 class GeneralResultsTable(QTableWidget):
@@ -738,14 +788,21 @@ class GeneralResultsTable(QTableWidget):
 # Результаты инспекции для одной области (общие / камера)
 # ---------------------------------------------------------------------------
 class ResultsView(QWidget):
-    def __init__(self, scope: str, parent=None) -> None:
+    def __init__(
+        self,
+        scope: str,
+        allow_defect_toggles: bool = False,
+        parent=None,
+    ) -> None:
         super().__init__(parent)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(em(0.2), em(0.2), em(0.2), em(0.2))
         layout.setSpacing(em(0.6))
 
-        layout.addWidget(GeneralResultsTable(), 1)
-        layout.addWidget(DefectTable(), 1)
+        self.general_table = GeneralResultsTable()
+        self.defect_table = DefectTable(allow_toggles=allow_defect_toggles)
+        layout.addWidget(self.general_table, 1)
+        layout.addWidget(self.defect_table, 1)
 
 
 # ---------------------------------------------------------------------------
@@ -898,20 +955,57 @@ class AssignmentsPanel(QWidget):
         else:
             self.analysisAllOn.emit()
 
-    def set_streams_state(self, all_on: bool) -> None:
-        self._streams_on = all_on
-        self.stream_button.setText(
-            "Остановить все потоки" if all_on else "Запустить все потоки"
+    def update_inspection_controls(
+        self,
+        *,
+        total: int,
+        connected: int,
+        streaming: int,
+        analysis_on: int,
+    ) -> None:
+        """Обновляет подписи и доступность общих кнопок управления."""
+        startable = max(0, connected - streaming)
+        all_streams = connected > 0 and streaming >= connected
+        all_analysis = streaming > 0 and analysis_on >= streaming
+        self._streams_on = all_streams
+        self._analysis_on = all_analysis
+
+        if all_streams:
+            self.stream_button.setText("Остановить все потоки")
+        else:
+            self.stream_button.setText(
+                f"Запустить все потоки: {startable}/{total}"
+            )
+        self.stream_button.setObjectName("MutedButton" if all_streams else "")
+        stream_enabled = (
+            not all_analysis if all_streams else startable > 0
         )
-        self.stream_button.setObjectName("MutedButton" if all_on else "")
+        self.stream_button.setEnabled(stream_enabled)
+        if not stream_enabled:
+            hint = (
+                "Сначала выключите анализ у всех камер"
+                if all_streams
+                else "Нет доступных камер для запуска потока"
+            )
+            self.stream_button.setToolTip(hint)
+        else:
+            self.stream_button.setToolTip("")
         restyle(self.stream_button)
 
-    def set_analysis_state(self, all_on: bool) -> None:
-        self._analysis_on = all_on
-        self.analysis_button.setText(
-            "Выключить анализ у всех" if all_on else "Включить анализ у всех"
-        )
-        self.analysis_button.setObjectName("MutedButton" if all_on else "")
+        if all_analysis:
+            self.analysis_button.setText("Выключить анализ у всех")
+        else:
+            self.analysis_button.setText(
+                f"Включить анализ у всех: {streaming}/{total}"
+            )
+        self.analysis_button.setObjectName("MutedButton" if all_analysis else "")
+        self.analysis_button.setEnabled(streaming > 0)
+        if streaming <= 0:
+            self.analysis_button.setToolTip(
+                "Нет камер с включённым получением потока"
+            )
+        else:
+            self.analysis_button.setToolTip("")
         restyle(self.analysis_button)
 
 
