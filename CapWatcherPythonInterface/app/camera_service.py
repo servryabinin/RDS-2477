@@ -133,8 +133,8 @@ def _frame_size(frame: Any) -> tuple[int, int, int]:
     return width, height, length
 
 
-def _frame_to_rgb(camera: Any, frame: Any) -> np.ndarray | None:
-    """Преобразует MV_FRAME_OUT в RGB-массив (или Grayscale для Mono8)."""
+def _frame_to_bgr(camera: Any, frame: Any) -> np.ndarray | None:
+    """Преобразует MV_FRAME_OUT в BGR-массив (OpenCV) или Grayscale."""
     width, height, length = _frame_size(frame)
     if width <= 0 or height <= 0 or length <= 0 or frame.pBufAddr is None:
         return None
@@ -154,20 +154,21 @@ def _frame_to_rgb(camera: Any, frame: Any) -> np.ndarray | None:
         expected = width * height * 3
         if len(data) < expected:
             return None
-        return np.frombuffer(data, dtype=np.uint8, count=expected).reshape(
+        rgb = np.frombuffer(data, dtype=np.uint8, count=expected).reshape(
             height, width, 3
         )
+        # Камера отдаёт RGB, а всё приложение работает в BGR (OpenCV).
+        return rgb[:, :, ::-1].copy()
 
     if pixel_type == _PIXEL_TYPE_BGR8:
         expected = width * height * 3
         if len(data) < expected:
             return None
-        bgr = np.frombuffer(data, dtype=np.uint8, count=expected).reshape(
+        return np.frombuffer(data, dtype=np.uint8, count=expected).reshape(
             height, width, 3
-        )
-        return bgr[:, :, ::-1].copy()
+        ).copy()
 
-    # Остальные форматы (Bayer и т.п.) конвертируем силами SDK в RGB8.
+    # Остальные форматы (Bayer и т.п.) конвертируем силами SDK в BGR8.
     try:
         dst_size = width * height * 3
         dst_buffer = (ctypes.c_ubyte * dst_size)()
@@ -179,7 +180,7 @@ def _frame_to_rgb(camera: Any, frame: Any) -> np.ndarray | None:
             frame.pBufAddr, ctypes.POINTER(ctypes.c_ubyte)
         )
         convert_param.nSrcDataLen = length
-        convert_param.enDstPixelType = _PIXEL_TYPE_RGB8
+        convert_param.enDstPixelType = _PIXEL_TYPE_BGR8
         convert_param.pDstBuffer = ctypes.cast(
             dst_buffer, ctypes.POINTER(ctypes.c_ubyte)
         )
@@ -200,7 +201,7 @@ def _frame_to_rgb(camera: Any, frame: Any) -> np.ndarray | None:
 class CameraWorker(QThread):
     """Открывает камеру и в цикле отдаёт кадры в GUI-поток."""
 
-    frameReady = Signal(object, object)  # CameraType, np.ndarray
+    frameReady = Signal(object, object)  # CameraType, np.ndarray (BGR/gray)
     failed = Signal(object, str)         # CameraType, сообщение
 
     def __init__(self, camera: CameraType, device_info: Any, parent=None) -> None:
@@ -256,16 +257,16 @@ class CameraWorker(QThread):
                     continue
                 errors_in_row = 0
                 try:
-                    rgb = _frame_to_rgb(camera, frame)
+                    bgr = _frame_to_bgr(camera, frame)
                 finally:
                     camera.MV_CC_FreeImageBuffer(frame)
-                if rgb is None:
+                if bgr is None:
                     continue
                 now = time.monotonic()
                 if now - last_emit < 1.0 / _STREAM_FPS_LIMIT:
                     continue
                 last_emit = now
-                self.frameReady.emit(self.camera, rgb)
+                self.frameReady.emit(self.camera, bgr)
         except Exception as exc:  # noqa: BLE001 (поток не должен падать молча)
             self.failed.emit(self.camera, f"Ошибка работы с камерой: {exc}")
         finally:
@@ -291,7 +292,7 @@ class CameraWorker(QThread):
 class CameraManager(QObject):
     """Сопоставляет камеры из local_config.json с устройствами и потоками."""
 
-    frameReady = Signal(object, object)          # CameraType, np.ndarray
+    frameReady = Signal(object, object)          # CameraType, np.ndarray (BGR/gray)
     connectionChanged = Signal(object, object)   # CameraType, ConnectionStatus
     streamStarted = Signal(object)               # CameraType
     streamFailed = Signal(object, str)           # CameraType, сообщение
