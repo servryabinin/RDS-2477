@@ -459,16 +459,18 @@ QTableCornerButton::section {{
 }}
 QWidget#TableCell {{
     background: transparent;
-    border-right: 1px solid {BORDER};
 }}
 QTableWidget#StatusTable, QTableWidget#ResultsTable {{
     font-size: 8pt;
 }}
+QTableWidget#StatusTable, QTableWidget#ResultsTable,
+QTableWidget#AssignmentsTable {{
+    gridline-color: {BORDER};
+}}
 QTableWidget#StatusTable::item, QTableWidget#ResultsTable::item,
 QTableWidget#AssignmentsTable::item {{
     padding: 1px 6px;
-    border-right: 1px solid {BORDER};
-    border-bottom: 1px solid #EEF1F6;
+    border-bottom: none;
 }}
 QTableWidget#AssignmentsTable::item {{
     padding: 3px 4px;

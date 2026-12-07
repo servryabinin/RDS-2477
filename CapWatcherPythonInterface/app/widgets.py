@@ -358,6 +358,11 @@ class CameraTile(QFrame):
         if not enabled and self._analysis:
             self.set_analysis(False)
         self.analysis_button.setEnabled(enabled)
+        self.stream_button.setEnabled(not self._analysis)
+        if self._analysis:
+            self.stream_button.setToolTip("Сначала выключите анализ")
+        else:
+            self.stream_button.setToolTip("")
         self.stream_button.setText("Поток: вкл" if enabled else "Поток: выкл")
         self.stream_button.setObjectName("TileButtonOn" if enabled else "TileButton")
         restyle(self.stream_button)
@@ -368,6 +373,10 @@ class CameraTile(QFrame):
         self._analysis = enabled
         self.analysis_button.setText("Анализ: вкл" if enabled else "Анализ: выкл")
         self.analysis_button.setObjectName("TileButtonOn" if enabled else "TileButton")
+        self.stream_button.setEnabled(not enabled)
+        self.stream_button.setToolTip(
+            "Сначала выключите анализ" if enabled else ""
+        )
         restyle(self.analysis_button)
         self._refresh_status()
         self.analysisChanged.emit(enabled)
@@ -597,7 +606,7 @@ class StatusTable(QTableWidget):
         self.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setAlternatingRowColors(True)
-        self.setShowGrid(False)
+        self.setShowGrid(True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setMinimumHeight(0)
@@ -678,19 +687,22 @@ class DefectTable(QTableWidget):
         self.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setAlternatingRowColors(True)
-        self.setShowGrid(False)
+        self.setShowGrid(True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setMinimumHeight(0)
 
         header = self.horizontalHeader()
-        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        first_data_column = 2 if allow_toggles else 1
-        for column in range(first_data_column, columns):
-            header.setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
         if allow_toggles:
-            header.setSectionResizeMode(1, QHeaderView.ResizeMode.Fixed)
-            header.resizeSection(1, em(2.2))
+            # В таблицах по камерам все столбцы одинаковой ширины.
+            for column in range(columns):
+                header.setSectionResizeMode(column, QHeaderView.ResizeMode.Stretch)
+        else:
+            header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+            for column in range(1, columns):
+                header.setSectionResizeMode(
+                    column, QHeaderView.ResizeMode.ResizeToContents
+                )
         header.setHighlightSections(False)
 
         vertical = self.verticalHeader()
@@ -761,7 +773,7 @@ class GeneralResultsTable(QTableWidget):
         self.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setAlternatingRowColors(True)
-        self.setShowGrid(False)
+        self.setShowGrid(True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setMinimumHeight(0)
@@ -828,8 +840,13 @@ class AssignmentsPanel(QWidget):
 
         buttons = QHBoxLayout()
         buttons.setSpacing(em(0.3))
-        self.stream_button = button("Запустить все потоки")
-        self.analysis_button = button("Включить анализ у всех")
+        self.stream_button = button("Запустить потоки")
+        self.analysis_button = button("Включить анализ")
+        for control in (self.stream_button, self.analysis_button):
+            control.setFixedHeight(em(1.7))
+            control.setSizePolicy(
+                QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+            )
         buttons.addWidget(self.stream_button, 1)
         buttons.addWidget(self.analysis_button, 1)
         layout.addLayout(buttons)
@@ -846,7 +863,7 @@ class AssignmentsPanel(QWidget):
         self.table.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
         self.table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.table.setAlternatingRowColors(True)
-        self.table.setShowGrid(False)
+        self.table.setShowGrid(True)
         self.table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.table.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.table.setMinimumHeight(0)
@@ -965,8 +982,9 @@ class AssignmentsPanel(QWidget):
     ) -> None:
         """Обновляет подписи и доступность общих кнопок управления."""
         startable = max(0, connected - streaming)
+        analyzable = max(0, streaming - analysis_on)
         all_streams = connected > 0 and streaming >= connected
-        all_analysis = streaming > 0 and analysis_on >= streaming
+        all_analysis = streaming > 0 and analyzable == 0
         self._streams_on = all_streams
         self._analysis_on = all_analysis
 
@@ -974,7 +992,7 @@ class AssignmentsPanel(QWidget):
             self.stream_button.setText("Остановить все потоки")
         else:
             self.stream_button.setText(
-                f"Запустить все потоки: {startable}/{total}"
+                f"Запустить потоки: {startable}/{total}"
             )
         self.stream_button.setObjectName("MutedButton" if all_streams else "")
         stream_enabled = (
@@ -996,7 +1014,7 @@ class AssignmentsPanel(QWidget):
             self.analysis_button.setText("Выключить анализ у всех")
         else:
             self.analysis_button.setText(
-                f"Включить анализ у всех: {streaming}/{total}"
+                f"Включить анализ: {analyzable}/{total}"
             )
         self.analysis_button.setObjectName("MutedButton" if all_analysis else "")
         self.analysis_button.setEnabled(streaming > 0)
