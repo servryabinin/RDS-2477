@@ -5,10 +5,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Mapping
 
+from Enums import CameraType, CapType
 from ImageProcessing.ContourProcessor.contour import CapRecipeParams
-from ImageProcessing.ContourProcessor.enums import CapType
 
-from .camera import CameraType
 from .folders import RECIPE_SETTINGS_FOLDER
 from .json_store import JsonSettingsStore, sanitize_file_stem
 

@@ -1,37 +1,7 @@
-"""Перечисления для настройки поиска контура крышки."""
+"""Перечисления и помощники для настройки поиска контура крышки."""
 from __future__ import annotations
 
-from enum import Enum
-
-
-class CapContrast(Enum):
-    """Контрастность цветной крышки."""
-
-    NOT_SPECIFIED = "Не указана"
-    LOW = "Слабоконтрастная (желтая, оранжевая и т.д.)"
-    HIGH = "Сильноконтрастная (зеленая, синяя и т.д.)"
-
-    @property
-    def label(self) -> str:
-        """Текст для выпадающего списка."""
-        return self.value
-
-
-class CapType(Enum):
-    """Тип крышки и вариант обработки её контура."""
-
-    NOT_SELECTED = "Не выбрано"
-    BLACK_OR_BROWN = "Черная/коричневая"
-    WHITE = "Бесцветная (белая, серая и т.д.)"
-    COLORED = "Цветная"
-    YELLOW = CapContrast.LOW.label
-    GREEN = CapContrast.HIGH.label
-
-    @property
-    def label(self) -> str:
-        """Текст для выпадающего списка."""
-        return self.value
-
+from Enums import CapContrast, CapType
 
 COLOR_CAP_TYPES: tuple[CapType, ...] = (
     CapType.COLORED,

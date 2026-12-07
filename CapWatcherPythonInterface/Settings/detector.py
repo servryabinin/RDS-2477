@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Mapping
 
-from ImageProcessing.ContourProcessor import CapType
+from Enums import CameraType, CapType
 from ImageProcessing.DefectProcessor import (
     InclusionDefectSettings,
     ObloyDefectSettings,
@@ -14,7 +14,6 @@ from ImageProcessing.DefectProcessor import (
     UnderfillDefectSettings,
 )
 
-from .camera import CameraType
 from .folders import DETECTOR_SETTINGS_FOLDER
 from .json_store import JsonSettingsStore, sanitize_file_stem
 

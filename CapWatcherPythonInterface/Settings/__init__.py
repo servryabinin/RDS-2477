@@ -1,6 +1,6 @@
 """Настройки приложения и переиспользуемое JSON-хранилище."""
-from .camera import CAMERA_TYPES, CameraType
-from .defects import DefectType
+from Enums import CAMERA_TYPES, CameraType, DefectType
+
 from .detector import DetectorSettings, DetectorSettingsRepository
 from .folders import (
     DETECTOR_SETTINGS_FOLDER,
@@ -8,6 +8,7 @@ from .folders import (
     RECIPE_SETTINGS_FOLDER,
 )
 from .json_store import JsonSettingsStore, sanitize_file_stem
+from .local_config import CAMERA_CONFIG_FILE, LocalConfig
 from .recipe import RecipeSettings, RecipeSettingsRepository
 from .save_flow import (
     DETECTOR_SETTINGS_KIND,
@@ -17,6 +18,7 @@ from .save_flow import (
 )
 
 __all__ = [
+    "CAMERA_CONFIG_FILE",
     "CAMERA_TYPES",
     "CameraType",
     "DETECTOR_SETTINGS_FOLDER",
@@ -25,6 +27,7 @@ __all__ = [
     "DetectorSettings",
     "DetectorSettingsRepository",
     "JsonSettingsStore",
+    "LocalConfig",
     "PROJECT_ROOT",
     "RECIPE_SETTINGS_FOLDER",
     "RECIPE_SETTINGS_KIND",

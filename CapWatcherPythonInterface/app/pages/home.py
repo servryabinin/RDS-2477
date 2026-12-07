@@ -11,13 +11,16 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from Settings import (
+from Enums import (
     CAMERA_TYPES,
     CameraType,
-    DetectorSettingsRepository,
-    RecipeSettingsRepository,
+    ConnectionStatus,
+    StreamState,
 )
+from Settings import DetectorSettingsRepository, RecipeSettingsRepository
 
+from ..assets import pixmap_from_array
+from ..camera_service import CameraManager
 from ..theme import em
 from ..widgets import (
     AssignmentsPanel,
@@ -41,7 +44,8 @@ CAMERA_IMAGES = [
 ]
 
 STATUS_ROWS = [
-    (camera, "Отключена", "Поток выключен") for camera in CAMERAS
+    (camera.label, ConnectionStatus.DISCONNECTED.value, StreamState.STOPPED.value)
+    for camera in CAMERA_TYPES
 ] + [
     ("Модуль отбраковки (ПР-205)", "Не подключён", "—"),
 ]
@@ -52,9 +56,10 @@ class HomePage(QWidget):
 
     streamsChanged = Signal(int)
 
-    def __init__(self, parent=None) -> None:
+    def __init__(self, camera_manager: CameraManager, parent=None) -> None:
         super().__init__(parent)
         self.setObjectName("Page")
+        self.cameras = camera_manager
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -70,16 +75,16 @@ class HomePage(QWidget):
         camera_grid.setVerticalSpacing(em(0.45))
 
         self.tiles: list[CameraTile] = []
-        for index, (camera, image_name) in enumerate(zip(CAMERAS, CAMERA_IMAGES)):
+        for index, (camera, image_name) in enumerate(
+            zip(CAMERA_TYPES, CAMERA_IMAGES)
+        ):
             tile = CameraTile(camera, image_name)
-            tile.streamChanged.connect(self._emit_streams)
             tile.streamChanged.connect(
-                lambda _enabled, row=index: self._update_camera_status(row)
+                lambda enabled, row=index: self._on_stream_changed(row, enabled)
             )
             tile.analysisChanged.connect(
-                lambda _enabled, row=index: self._update_camera_status(row)
+                lambda _enabled, row=index: self._on_analysis_changed(row)
             )
-            tile.analysisChanged.connect(lambda _enabled: self._sync_controls())
             camera_grid.addWidget(tile, index // 2, index % 2)
             self.tiles.append(tile)
 
@@ -166,10 +171,60 @@ class HomePage(QWidget):
         self.assignments.analysisAllOn.connect(self.enable_all_analysis)
         self.assignments.analysisAllOff.connect(self.disable_all_analysis)
 
+        # Реальное подключение камер (MVS SDK) и кадры в пикчер-боксы.
+        self.cameras.frameReady.connect(self._on_frame)
+        self.cameras.connectionChanged.connect(self._on_connection_changed)
+        self.cameras.streamFailed.connect(self._on_stream_failed)
+        self.cameras.refresh()
+
     # ------------------------------------------------------------------
     # Управление
     # ------------------------------------------------------------------
-    def _emit_streams(self, _enabled: bool) -> None:
+    @staticmethod
+    def _row_for(camera: CameraType) -> int:
+        return list(CAMERA_TYPES).index(camera)
+
+    def _append_log(self, message: str) -> None:
+        self.log.appendPlainText(message)
+
+    def _on_frame(self, camera: CameraType, image) -> None:
+        row = self._row_for(camera)
+        self.tiles[row].image.setSourcePixmap(pixmap_from_array(image))
+
+    def _on_connection_changed(
+        self, camera: CameraType, status: ConnectionStatus
+    ) -> None:
+        row = self._row_for(camera)
+        self._update_camera_status(row)
+        if status is ConnectionStatus.CONNECTED:
+            self._append_log(f"{camera.label}: камера подключена")
+
+    def _on_stream_changed(self, row: int, enabled: bool) -> None:
+        camera = CAMERA_TYPES[row]
+        if enabled:
+            if not self.cameras.start_stream(camera):
+                return
+            self._append_log(f"{camera.label}: поток запущен")
+        else:
+            self.cameras.stop_stream(camera)
+            self._append_log(f"{camera.label}: поток остановлен")
+        self._update_camera_status(row)
+        self.streamsChanged.emit(self.active_streams())
+        self._sync_controls()
+
+    def _on_analysis_changed(self, row: int) -> None:
+        self._update_camera_status(row)
+        self._sync_controls()
+
+    def _on_stream_failed(self, camera: CameraType, message: str) -> None:
+        row = self._row_for(camera)
+        self._append_log(f"{camera.label}: {message}")
+        tile = self.tiles[row]
+        if tile.is_streaming():
+            tile.blockSignals(True)
+            tile.set_stream(False)
+            tile.blockSignals(False)
+        self._update_camera_status(row)
         self.streamsChanged.emit(self.active_streams())
         self._sync_controls()
 
@@ -182,18 +237,13 @@ class HomePage(QWidget):
         )
 
     def _update_camera_status(self, row: int) -> None:
+        camera = CAMERA_TYPES[row]
         tile = self.tiles[row]
-        if tile.is_analysis_on():
-            state = "Анализ"
-        elif tile.is_streaming():
-            state = "Поток включён"
-        else:
-            state = "Поток выключен"
-        self.status_table.set_row(
-            row,
-            "Включена" if tile.is_streaming() else "Отключена",
-            state,
+        status = self.cameras.connection_status(camera)
+        state = CameraManager.stream_state(
+            tile.is_streaming(), tile.is_analysis_on()
         )
+        self.status_table.set_row(row, status.value, state.value)
 
     def active_streams(self) -> int:
         return sum(1 for tile in self.tiles if tile.is_streaming())

@@ -1,7 +1,6 @@
 """Общее для окон настройки детекторов."""
 from __future__ import annotations
 
-from enum import Enum
 from pathlib import Path
 
 import cv2
@@ -23,6 +22,8 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+
+from Enums import DefectStatus
 
 from ...assets import ASSETS_DIR, AspectImage, pixmap_from_array
 from ...theme import BORDER, MUTED, NG_COLOR, OK_COLOR, em
@@ -73,18 +74,11 @@ def combo_value(box: QComboBox, default: int = 0) -> int:
     return int(data) if data is not None else default
 
 
-class DefectStatus(Enum):
-    NONE = ("NONE", MUTED)
-    OK = ("OK", OK_COLOR)
-    NG = ("NG", NG_COLOR)
-
-    @property
-    def text(self) -> str:
-        return self.value[0]
-
-    @property
-    def color(self) -> str:
-        return self.value[1]
+_STATUS_COLORS = {
+    DefectStatus.NONE: MUTED,
+    DefectStatus.OK: OK_COLOR,
+    DefectStatus.NG: NG_COLOR,
+}
 
 
 def status_label() -> QLabel:
@@ -98,7 +92,8 @@ def status_label() -> QLabel:
 
 def set_status(lbl: QLabel, status: DefectStatus) -> None:
     lbl.setText(status.text)
-    lbl.setStyleSheet(f"color: {status.color}; font-size: 12pt; font-weight: 700;")
+    color = _STATUS_COLORS.get(status, MUTED)
+    lbl.setStyleSheet(f"color: {color}; font-size: 12pt; font-weight: 700;")
 
 
 def read_image(path: str | Path) -> np.ndarray | None:

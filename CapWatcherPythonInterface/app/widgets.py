@@ -32,6 +32,7 @@ from PySide6.QtWidgets import (
 )
 
 from .assets import AspectImage, load_pixmap
+from Enums import CameraType, ConnectionStatus, StreamState
 from Settings import DefectType
 from .theme import ACCENT, MUTED, OK_COLOR, em
 
@@ -302,9 +303,10 @@ class CameraTile(QFrame):
     streamChanged = Signal(bool)
     analysisChanged = Signal(bool)
 
-    def __init__(self, title: str, image_name: str, parent=None) -> None:
+    def __init__(self, camera: CameraType, image_name: str, parent=None) -> None:
         super().__init__(parent)
         self.setObjectName("CameraTile")
+        self.camera = camera
         self._stream = False
         self._analysis = False
 
@@ -312,7 +314,7 @@ class CameraTile(QFrame):
         layout.setContentsMargins(em(0.35), em(0.35), em(0.35), em(0.35))
         layout.setSpacing(em(0.25))
 
-        title_label = QLabel(title)
+        title_label = QLabel(camera.label)
         title_label.setObjectName("CameraTitle")
         layout.addWidget(title_label)
 
@@ -321,7 +323,7 @@ class CameraTile(QFrame):
 
         footer = QHBoxLayout()
         footer.setSpacing(em(0.35))
-        self.status = muted("Поток выключен")
+        self.status = muted(StreamState.STOPPED.value)
         footer.addWidget(self.status)
         footer.addStretch(1)
         self.stream_button = QPushButton("Поток: выкл")
@@ -341,6 +343,15 @@ class CameraTile(QFrame):
     def is_analysis_on(self) -> bool:
         return self._analysis
 
+    def _refresh_status(self) -> None:
+        if self._analysis:
+            state = StreamState.ANALYSIS
+        elif self._stream:
+            state = StreamState.STREAMING
+        else:
+            state = StreamState.STOPPED
+        self.status.setText(state.value)
+
     def set_stream(self, enabled: bool) -> None:
         self._stream = enabled
         if not enabled and self._analysis:
@@ -348,7 +359,7 @@ class CameraTile(QFrame):
         self.stream_button.setText("Поток: вкл" if enabled else "Поток: выкл")
         self.stream_button.setObjectName("TileButtonOn" if enabled else "TileButton")
         restyle(self.stream_button)
-        self.status.setText("Поток включён" if enabled else "Поток выключен")
+        self._refresh_status()
         self.streamChanged.emit(enabled)
 
     def set_analysis(self, enabled: bool) -> None:
@@ -356,6 +367,7 @@ class CameraTile(QFrame):
         self.analysis_button.setText("Анализ: вкл" if enabled else "Анализ: выкл")
         self.analysis_button.setObjectName("TileButtonOn" if enabled else "TileButton")
         restyle(self.analysis_button)
+        self._refresh_status()
         self.analysisChanged.emit(enabled)
 
 
@@ -518,7 +530,9 @@ class CameraSettingsCard(QFrame):
         connection_form.addWidget(QLabel("IP-адрес:"), 0, 0)
         connection_form.addWidget(QLineEdit("192.168.0.10"), 0, 1)
         self.connect_button = button("Подключиться")
-        self.connect_state = muted("Не подключена", Qt.AlignmentFlag.AlignRight)
+        self.connect_state = muted(
+            ConnectionStatus.DISCONNECTED.value, Qt.AlignmentFlag.AlignRight
+        )
         connection_form.addWidget(self.connect_button, 1, 0)
         connection_form.addWidget(self.connect_state, 1, 1)
         layout.addWidget(connection)
@@ -551,7 +565,12 @@ class CameraSettingsCard(QFrame):
     def _toggle_connection(self) -> None:
         self._connected = not self._connected
         self.connect_button.setText("Отключиться" if self._connected else "Подключиться")
-        self.connect_state.setText("Подключена" if self._connected else "Не подключена")
+        state = (
+            ConnectionStatus.CONNECTED
+            if self._connected
+            else ConnectionStatus.DISCONNECTED
+        )
+        self.connect_state.setText(state.value)
         self.connect_state.setObjectName("OkText" if self._connected else "Muted")
         restyle(self.connect_state)
 
@@ -606,12 +625,16 @@ class StatusTable(QTableWidget):
 
     @staticmethod
     def _connection_color(status: str) -> str:
-        inactive = status.startswith("Отключ") or status.startswith("Не подключ")
+        inactive = status in (
+            ConnectionStatus.DISCONNECTED.value,
+            "Отключена",
+            "Не подключён",
+        ) or status.startswith("Не подключ")
         return MUTED if inactive else OK_COLOR
 
     @staticmethod
     def _state_color(state: str) -> str:
-        if state == "Анализ":
+        if state == StreamState.ANALYSIS.value:
             return ACCENT
         if state.startswith("Поток включ"):
             return OK_COLOR

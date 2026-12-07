@@ -4,6 +4,9 @@ from __future__ import annotations
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QMainWindow, QTabWidget, QVBoxLayout, QWidget
 
+from Settings import LocalConfig
+
+from .camera_service import CameraManager
 from .pages.detectors import DetectorsPage
 from .pages.home import HomePage
 from .pages.recipes import RecipesPage
@@ -16,6 +19,9 @@ class MainWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
         self.setWindowTitle("CapWatcher")
+
+        self.local_config = LocalConfig()
+        self.cameras = CameraManager(self.local_config, self)
 
         central = QWidget()
         central.setObjectName("Root")
@@ -30,7 +36,7 @@ class MainWindow(QMainWindow):
         self.tabs.setDocumentMode(True)
         self.tabs.setUsesScrollButtons(True)
 
-        self.home = HomePage()
+        self.home = HomePage(self.cameras)
         self.recipes = RecipesPage()
         self.detectors = DetectorsPage()
         self.settings = SettingsPage()
@@ -67,3 +73,7 @@ class MainWindow(QMainWindow):
             frame = self.frameGeometry()
             frame.moveCenter(available.center())
             self.move(frame.topLeft())
+
+    def closeEvent(self, event) -> None:  # noqa: N802 (Qt API)
+        self.cameras.shutdown()
+        super().closeEvent(event)
