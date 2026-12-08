@@ -1,6 +1,7 @@
 """Базовый интерфейс модулей отбраковки."""
 from __future__ import annotations
 
+import ipaddress
 from abc import ABC, abstractmethod
 
 from Settings.module import ModuleSettings
@@ -33,7 +34,13 @@ class AbstractModule(ABC):
         protocol = create_protocol(self.protocol_type)
         options = {"timeout": 2.0}
         if self.protocol_type in (ProtocolType.TCP, ProtocolType.UDP):
-            options.update(host=profile.ip_address, port=profile.port)
+            try:
+                ipaddress.ip_address(profile.ip_address.strip())
+            except ValueError as exc:
+                raise ValueError(
+                    f"Некорректный IP-адрес модуля: {profile.ip_address}"
+                ) from exc
+            options.update(host=profile.ip_address.strip(), port=profile.port)
         else:
             if not profile.serial_port.strip():
                 raise ValueError("Укажите COM-порт для выбранного соединения")

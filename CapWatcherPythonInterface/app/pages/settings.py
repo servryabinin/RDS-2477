@@ -1095,12 +1095,7 @@ class SettingsPage(QWidget):
 
     def _toggle_module(self) -> None:
         module = self.active_module
-        if module is None:
-            self._apply_module_settings(show_message=False)
-            module = self.active_module
-        if module is None:
-            return
-        if module.connected:
+        if module is not None and module.connected:
             try:
                 module.disconnect()
             except OSError as exc:
@@ -1111,16 +1106,30 @@ class SettingsPage(QWidget):
                 )
             self._set_module_connection_state(False)
             return
+
+        settings = self._current_module_settings()
         try:
+            module = create_module(
+                ModuleType.from_value(settings.module_type),
+                ProtocolType.from_value(settings.connection_type),
+            )
+            module.apply_settings(settings)
+            self.active_module = module
             module.connect(module.settings)
         except (OSError, ConnectionError, RuntimeError, ValueError) as exc:
             self._set_module_connection_state(False)
+            if self._home is not None and module is not None:
+                self._home.set_active_module(module)
             QMessageBox.warning(
                 self,
                 "Подключение модуля",
                 f"Не удалось подключиться к модулю:\n{exc}",
             )
             return
+        self.moduleTypeChanged.emit(settings.module_type)
+        if self._home is not None:
+            self._home.set_active_module(module)
+            self._persist_module_selection()
         self._set_module_connection_state(True)
 
     def disconnect_active_module(self) -> None:
