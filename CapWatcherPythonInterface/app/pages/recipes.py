@@ -41,7 +41,7 @@ from Settings import (
     SettingsSaveFlow,
 )
 
-from ..assets import ASSETS_DIR, AspectImage, load_pixmap, pixmap_from_array
+from ..assets import ASSETS_DIR, AspectImage, pixmap_from_array
 from ..theme import em
 from ..widgets import (
     PageTopBar,
@@ -71,7 +71,7 @@ class RecipesPage(QWidget):
         self.recipes = RecipeSettingsRepository()
         self.recipes.ensure()
         self._save_flow = SettingsSaveFlow(RECIPE_SETTINGS_KIND)
-        self.source_bgr = self._read_image(ASSETS_DIR / "bottom.jpg")
+        self.source_bgr: np.ndarray | None = None
 
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
@@ -400,8 +400,7 @@ class RecipesPage(QWidget):
         return cv2.imdecode(data, cv2.IMREAD_COLOR)
 
     def _source_pixmap(self):
-        pixmap = pixmap_from_array(self.source_bgr)
-        return pixmap if not pixmap.isNull() else load_pixmap("bottom.jpg")
+        return pixmap_from_array(self.source_bgr)
 
     def _load_from_folder(self) -> None:
         path, _ = QFileDialog.getOpenFileName(

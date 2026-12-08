@@ -57,7 +57,7 @@ class DetectorsPage(QWidget):
         self._last_dir = str(ASSETS_DIR)
         self._camera_manager = None
         self._camera_request = None
-        self.source_bgr = self._read_image(ASSETS_DIR / "bottom.jpg")
+        self.source_bgr: np.ndarray | None = None
         self.detectors_repo = DetectorSettingsRepository()
         self.detectors_repo.ensure()
         self._save_flow = SettingsSaveFlow(DETECTOR_SETTINGS_KIND)
