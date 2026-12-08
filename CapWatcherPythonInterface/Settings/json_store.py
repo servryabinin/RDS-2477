@@ -3,8 +3,9 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
 
 _INVALID_FILE_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1F]')
 
@@ -46,7 +47,7 @@ class JsonSettingsStore:
         with path.open("r", encoding="utf-8") as handle:
             data = json.load(handle)
         if not isinstance(data, dict):
-            raise ValueError(f"Ожидался JSON-объект в файле {path.name}")
+            raise ValueError(f"Ожидался JSON-объект в файле {path.name}")  # noqa: TRY004
         return data
 
     def exists(self, file_stem: str) -> bool:

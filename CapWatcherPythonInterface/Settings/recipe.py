@@ -1,9 +1,10 @@
 """Модель и хранилище настроек рецептов."""
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
 
 from Enums import CameraType, CapType
 from ImageProcessing.ContourProcessor.contour import CapRecipeParams
@@ -51,7 +52,7 @@ class RecipeSettings:
         }
 
     @classmethod
-    def from_dict(cls, data: Mapping[str, Any]) -> "RecipeSettings":
+    def from_dict(cls, data: Mapping[str, Any]) -> RecipeSettings:
         """Читает настройки и поддерживает старые JSON с boolean-флагами."""
         cap_type = _cap_type_from_dict(data)
         camera_type = _camera_type_from_dict(data)

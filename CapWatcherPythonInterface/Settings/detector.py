@@ -1,9 +1,10 @@
 """Модель и хранилище настроек детекторов."""
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
 
 from Enums import CameraType, CapType
 from ImageProcessing.DefectProcessor import (
@@ -106,7 +107,7 @@ class DetectorSettings:
         }
 
     @classmethod
-    def from_dict(cls, data: Mapping[str, Any]) -> "DetectorSettings":
+    def from_dict(cls, data: Mapping[str, Any]) -> DetectorSettings:
         camera_type = _camera_type_from_dict(data)
         ovality = data.get("Ovality", {})
         inclusion = data.get("Inclusion", {})
