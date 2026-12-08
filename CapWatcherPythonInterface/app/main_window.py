@@ -36,7 +36,7 @@ class MainWindow(QMainWindow):
         self.tabs.setDocumentMode(True)
         self.tabs.setUsesScrollButtons(True)
 
-        self.home = HomePage(self.cameras)
+        self.home = HomePage(self.cameras, self.local_config)
         self.recipes = RecipesPage()
         self.detectors = DetectorsPage()
         self.settings = SettingsPage(self.cameras)

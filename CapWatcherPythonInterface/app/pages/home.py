@@ -17,7 +17,11 @@ from Enums import (
     ConnectionStatus,
     StreamState,
 )
-from Settings import DetectorSettingsRepository, RecipeSettingsRepository
+from Settings import (
+    CameraSettingsRepository,
+    DetectorSettingsRepository,
+    RecipeSettingsRepository,
+)
 
 from ..assets import pixmap_from_array
 from ..camera_service import CameraManager
@@ -57,10 +61,13 @@ class HomePage(QWidget):
     streamsChanged = Signal(int)
     cameraStateChanged = Signal(object)
 
-    def __init__(self, camera_manager: CameraManager, parent=None) -> None:
+    def __init__(
+        self, camera_manager: CameraManager, local_config=None, parent=None
+    ) -> None:
         super().__init__(parent)
         self.setObjectName("Page")
         self.cameras = camera_manager
+        self.local_config = local_config
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -150,12 +157,12 @@ class HomePage(QWidget):
         self.log.setReadOnly(True)
         self.log.setPlaceholderText("События системы появятся здесь…")
         log_panel.body.addWidget(self.log, 1)
-        bottom_layout.addWidget(log_panel, 1)
 
         assignments_panel = SectionPanel("Управление инспекцией")
         self.assignments = AssignmentsPanel(CAMERAS)
         assignments_panel.body.addWidget(self.assignments, 1)
-        bottom_layout.addWidget(assignments_panel, 1)
+        bottom_layout.addWidget(assignments_panel, 3)
+        bottom_layout.addWidget(log_panel, 2)
 
         right_layout.addWidget(bottom, 1)
 
@@ -164,8 +171,10 @@ class HomePage(QWidget):
 
         self.recipe_repo = RecipeSettingsRepository()
         self.detector_repo = DetectorSettingsRepository()
+        self.camera_settings_repo = CameraSettingsRepository()
         self.recipe_repo.ensure()
         self.detector_repo.ensure()
+        self.camera_settings_repo.ensure()
         self.refresh_assignments()
 
         self.quick_setup = QuickDetectorSetup(
@@ -173,6 +182,7 @@ class HomePage(QWidget):
         )
         quick_panel.body.addWidget(self.quick_setup, 1)
         self.assignments.selectionChanged.connect(self.quick_setup.refresh)
+        self.assignments.selectionChanged.connect(self._save_assignments)
 
         # Глобальные кнопки управляют всеми камерами.
         self.assignments.startAll.connect(self.start_all_streams)
@@ -351,8 +361,41 @@ class HomePage(QWidget):
         for row, camera in enumerate(CAMERA_TYPES):
             recipe_names = [r.name for r in self.recipe_repo.list_for_camera(camera)]
             detector_names = [d.name for d in self.detector_repo.list_for_camera(camera)]
-            self.assignments.set_recipe_options(row, recipe_names)
-            self.assignments.set_detector_options(row, detector_names)
+            camera_names = [
+                settings.name
+                for settings in self.camera_settings_repo.list_for_camera(camera)
+            ]
+            selected = (
+                self.local_config.selection_for(camera, "recipe")
+                if self.local_config
+                else None
+            )
+            self.assignments.set_recipe_options(row, recipe_names, selected)
+            selected = (
+                self.local_config.selection_for(camera, "detector")
+                if self.local_config
+                else None
+            )
+            self.assignments.set_detector_options(row, detector_names, selected)
+            selected = (
+                self.local_config.selection_for(camera, "camera")
+                if self.local_config
+                else None
+            )
+            self.assignments.set_camera_setting_options(row, camera_names, selected)
+
+    def _save_assignments(self) -> None:
+        if self.local_config is None:
+            return
+        for row, camera in enumerate(CAMERA_TYPES):
+            self.local_config.set_selections(
+                camera,
+                {
+                    "recipe": self.assignments.get_selected_recipe_name(row),
+                    "detector": self.assignments.get_selected_detector_name(row),
+                    "camera": self.assignments.get_selected_camera_setting_name(row),
+                },
+            )
 
     def get_selected_recipe_name(self, camera_type: CameraType) -> str | None:
         try:

@@ -1,8 +1,8 @@
 """Вкладка «Настройки камер и модуля»."""
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QColor
+from PySide6.QtCore import Qt, Signal, QUrl
+from PySide6.QtGui import QColor, QDesktopServices
 from PySide6.QtWidgets import (
     QComboBox,
     QHBoxLayout,
@@ -31,6 +31,7 @@ from ..camera_parameters import CameraParameter
 from ..theme import ACCENT, em
 from ..widgets import (
     SectionPanel,
+    PageTopBar,
     button,
     caption,
     checkbox,
@@ -149,13 +150,9 @@ class SettingsPage(QWidget):
     # ------------------------------------------------------------------
     # Блок «Настройка параметров камеры»
     # ------------------------------------------------------------------
-    def _build_camera_settings_panel(self) -> SectionPanel:
-        panel = SectionPanel("Настройка параметров камеры")
-        # Высота как у двух верхних блоков страниц «Рецепты» и «Детекторы».
-        panel.setFixedHeight(em(12))
-
-        row = QHBoxLayout()
-        row.setSpacing(em(0.45))
+    def _build_camera_settings_panel(self) -> PageTopBar:
+        panel = PageTopBar("Настройка параметров камеры")
+        row = panel.controls
         row.addWidget(QLabel("Камера:"))
         self.camera_combo = QComboBox()
         self.camera_combo.setObjectName("WhiteCombo")
@@ -188,12 +185,6 @@ class SettingsPage(QWidget):
         open_button.clicked.connect(self._open_settings)
         row.addWidget(open_button)
         row.addStretch(1)
-        panel.body.addLayout(row)
-
-        self.parameter_status = muted("")
-        self.parameter_status.setWordWrap(True)
-        panel.body.addWidget(self.parameter_status)
-        panel.body.addStretch(1)
         return panel
 
     def _current_camera(self) -> CameraType:
@@ -257,17 +248,14 @@ class SettingsPage(QWidget):
         if self._camera_is_busy(camera):
             self._close_session()
             self._clear_parameters()
-            self._set_status(
-                "Камера занята на «Главной» странице: выключите поток или анализ",
-                "NgText",
-            )
+            QMessageBox.warning(self, "Параметры камеры", "Камера занята на «Главной» странице: выключите поток или анализ.")
             return
         if self._session is not None and self._session_camera == camera:
             return
         self._close_session()
 
         if self._camera_manager is None:
-            self._set_status("Управление камерами недоступно", "NgText")
+            QMessageBox.warning(self, "Параметры камеры", "Управление камерами недоступно.")
             self._clear_parameters()
             return
 
@@ -275,7 +263,7 @@ class SettingsPage(QWidget):
             camera, autostart=False
         )
         if worker is None:
-            self._set_status("Камера не подключена", "NgText")
+            QMessageBox.warning(self, "Параметры камеры", "Камера не подключена.")
             self._clear_parameters()
             return
 
@@ -288,7 +276,6 @@ class SettingsPage(QWidget):
         worker.failed.connect(self._on_session_failed)
         worker.closed.connect(self._on_session_closed)
         self._clear_parameters()
-        self._set_status("Загрузка параметров камеры…", "Muted")
         self._update_preview_button(False, enabled_button=False)
         self._refresh_settings_combo()
         worker.start()
@@ -316,7 +303,7 @@ class SettingsPage(QWidget):
         self._preview_on = False
         self._update_preview_button(False, enabled_button=False)
         self._clear_parameters()
-        self._set_status(message, "NgText")
+        QMessageBox.warning(self, "Параметры камеры", message)
 
     # ------------------------------------------------------------------
     # Сохранённые настройки камеры
@@ -324,6 +311,7 @@ class SettingsPage(QWidget):
     def _refresh_settings_combo(self, select_name: str | None = None) -> None:
         previous = (
             select_name
+            or (self._home.local_config.selection_for(self._current_camera(), "camera") if self._home is not None and self._home.local_config is not None else None)
             or self.name_edit.text().strip()
             or self.settings_combo.currentText().strip()
         )
@@ -351,19 +339,13 @@ class SettingsPage(QWidget):
         settings = self.settings_combo.currentData()
         if isinstance(settings, CameraSettings):
             self.name_edit.setText(settings.name)
+            if self._home is not None and self._home.local_config is not None:
+                self._home.local_config.set_selection(self._current_camera(), "camera", settings.name)
             self._apply_settings(settings)
 
     def _open_settings(self) -> None:
-        settings = self.settings_combo.currentData()
-        if not isinstance(settings, CameraSettings):
-            QMessageBox.information(
-                self,
-                self._save_flow.kind.title,
-                "Для выбранной камеры ещё нет сохранённых настроек.",
-            )
-            return
-        self.name_edit.setText(settings.name)
-        self._apply_settings(settings)
+        self.camera_settings_repo.ensure()
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.camera_settings_repo.folder)))
 
     def _apply_settings(self, settings: CameraSettings) -> None:
         if self._session is None:
@@ -373,7 +355,6 @@ class SettingsPage(QWidget):
                 "Камера недоступна для применения настроек.",
             )
             return
-        self._set_status("Применение настроек камеры…", "Muted")
         self._session.request_apply(settings.parameters)
 
     def _save_settings(self) -> None:
@@ -538,10 +519,9 @@ class SettingsPage(QWidget):
             return
         parameter.value = value
         if self._session is None:
-            self._set_status("Камера недоступна", "NgText")
+            QMessageBox.warning(self, "Параметры камеры", "Камера недоступна для изменения параметра.")
             self._restore_parameter_value(item, parameter)
             return
-        self._set_status(f"Применение параметра «{parameter.name}»…", "Muted")
         self._session.request_apply({parameter.node_id: value})
 
     @staticmethod
@@ -603,11 +583,9 @@ class SettingsPage(QWidget):
             return
         self._parameters = list(rows)
         self._fill_parameters_table(self._parameters, keep_scroll=False)
-        total = sum(
-            1 for parameter in self._parameters
-            if parameter.node_type not in ("Category",)
-        )
-        self._set_status(f"Параметров камеры: {total}", "OkText")
+        selected = self.settings_combo.currentData()
+        if isinstance(selected, CameraSettings) and selected.parameters:
+            self._apply_settings(selected)
         self._update_preview_button(self._preview_on, enabled_button=True)
 
     def _on_parameters_applied(
@@ -618,14 +596,7 @@ class SettingsPage(QWidget):
         self._parameters = list(rows)
         self._fill_parameters_table(self._parameters)
         if message:
-            self._set_status(message, "NgText")
-        else:
-            self._set_status("Настройки камеры применены", "OkText")
-
-    def _set_status(self, text: str, kind: str = "Muted") -> None:
-        self.parameter_status.setText(text)
-        self.parameter_status.setObjectName(kind)
-        restyle(self.parameter_status)
+            QMessageBox.warning(self, "Параметры камеры", message)
 
     # ------------------------------------------------------------------
     # Блок «Изображение для настройки»

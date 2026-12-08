@@ -766,6 +766,7 @@ class AssignmentsPanel(QWidget):
         self._analysis_on = False
         self.recipe_combos: list[QComboBox] = []
         self.detector_combos: list[QComboBox] = []
+        self.camera_setting_combos: list[QComboBox] = []
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -787,10 +788,10 @@ class AssignmentsPanel(QWidget):
         self.stream_button.clicked.connect(self._toggle_streams)
         self.analysis_button.clicked.connect(self._toggle_analysis)
 
-        self.table = QTableWidget(len(cameras), 4)
+        self.table = QTableWidget(len(cameras), 5)
         self.table.setObjectName("AssignmentsTable")
         self.table.setHorizontalHeaderLabels(
-            ["Камеры", "Рецепт", "Настройки детектора", "Что выводить"]
+            ["Камеры", "Рецепт", "Настройки детектора", "Настройки камеры", "Что выводить"]
         )
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
@@ -802,7 +803,7 @@ class AssignmentsPanel(QWidget):
         self.table.setMinimumHeight(0)
 
         header = self.table.horizontalHeader()
-        for column in range(4):
+        for column in range(5):
             header.setSectionResizeMode(column, QHeaderView.ResizeMode.Stretch)
         header.setHighlightSections(False)
 
@@ -829,8 +830,13 @@ class AssignmentsPanel(QWidget):
             self.detector_combos.append(detector_box)
             self.table.setCellWidget(row, 2, self._wrap_combo(detector_box))
 
+            camera_box = self._make_combo_cell()
+            camera_box.currentIndexChanged.connect(lambda _i: self.selectionChanged.emit())
+            self.camera_setting_combos.append(camera_box)
+            self.table.setCellWidget(row, 3, self._wrap_combo(camera_box))
+
             self.table.setCellWidget(
-                row, 3, self._wrap_combo(self._make_combo(["Все", "Только OK", "Только NG"]))
+                row, 4, self._wrap_combo(self._make_combo(["Все", "Только OK", "Только NG"]))
             )
 
         layout.addWidget(self.table, 1)
@@ -881,6 +887,18 @@ class AssignmentsPanel(QWidget):
                 box.setCurrentIndex(idx)
         box.blockSignals(False)
 
+    def set_camera_setting_options(self, row: int, names: list[str], selected: str | None = None) -> None:
+        if row < 0 or row >= len(self.camera_setting_combos):
+            return
+        box = self.camera_setting_combos[row]
+        current = selected if selected is not None else (box.currentText() if box.count() else "")
+        box.blockSignals(True)
+        box.clear()
+        box.addItems(names)
+        if current and box.findText(current) >= 0:
+            box.setCurrentIndex(box.findText(current))
+        box.blockSignals(False)
+
     def get_selected_recipe_name(self, row: int) -> str | None:
         if row < 0 or row >= len(self.recipe_combos):
             return None
@@ -891,6 +909,12 @@ class AssignmentsPanel(QWidget):
         if row < 0 or row >= len(self.detector_combos):
             return None
         box = self.detector_combos[row]
+        return box.currentText() if box.count() else None
+
+    def get_selected_camera_setting_name(self, row: int) -> str | None:
+        if row < 0 or row >= len(self.camera_setting_combos):
+            return None
+        box = self.camera_setting_combos[row]
         return box.currentText() if box.count() else None
 
     def _toggle_streams(self) -> None:

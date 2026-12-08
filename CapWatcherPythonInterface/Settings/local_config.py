@@ -28,6 +28,9 @@ class LocalConfig:
         self._serials: dict[CameraType, str] = {
             camera: "" for camera in CAMERA_TYPES
         }
+        self._selections: dict[CameraType, dict[str, str]] = {
+            camera: {} for camera in CAMERA_TYPES
+        }
         self.load()
 
     def load(self) -> dict[CameraType, str]:
@@ -48,11 +51,19 @@ class LocalConfig:
         serials: dict[CameraType, str] = {}
         for camera in CAMERA_TYPES:
             raw = cameras.get(camera.code, "")
+            if isinstance(raw, dict):
+                raw = raw.get("serial", "")
             if isinstance(raw, (str, int)):
                 serials[camera] = str(raw).strip()
             else:
                 serials[camera] = ""
+        selections: dict[CameraType, dict[str, str]] = {}
+        for camera in CAMERA_TYPES:
+            raw = cameras.get(camera.code, "")
+            selected = raw.get("selected", {}) if isinstance(raw, dict) else {}
+            selections[camera] = dict(selected) if isinstance(selected, dict) else {}
         self._serials = serials
+        self._selections = selections
         return dict(self._serials)
 
     def _ensure_file(self) -> None:
@@ -76,6 +87,43 @@ class LocalConfig:
     def serial_for(self, camera: CameraType) -> str:
         """Возвращает серийный номер камеры (пустая строка — не настроена)."""
         return self._serials.get(camera, "")
+
+    def selection_for(self, camera: CameraType, kind: str) -> str | None:
+        return self._selections.get(camera, {}).get(kind) or None
+
+    def set_selection(
+        self, camera: CameraType, kind: str, name: str | None
+    ) -> None:
+        if name:
+            self._selections.setdefault(camera, {})[kind] = name
+        else:
+            self._selections.setdefault(camera, {}).pop(kind, None)
+        self.save()
+
+    def set_selections(
+        self, camera: CameraType, selections: Mapping[str, str | None]
+    ) -> None:
+        current = self._selections.setdefault(camera, {})
+        for kind, name in selections.items():
+            if name:
+                current[kind] = name
+            else:
+                current.pop(kind, None)
+        self.save()
+
+    def save(self) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            camera.code: {
+                "serial": self._serials.get(camera, ""),
+                "selected": dict(self._selections.get(camera, {})),
+            }
+            for camera in CAMERA_TYPES
+        }
+        self.path.write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
 
     def configured_cameras(self) -> tuple[CameraType, ...]:
         return tuple(
