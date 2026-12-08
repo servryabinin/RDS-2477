@@ -30,6 +30,13 @@ DETECTOR_SETTINGS_KIND = SettingsKind(
     saved_message="Настройки детектора сохранены!",
 )
 
+CAMERA_SETTINGS_KIND = SettingsKind(
+    title="Сохранение настроек камеры",
+    settings_label="Настройки камеры",
+    item_label="камеры",
+    saved_message="Настройки камеры сохранены!",
+)
+
 
 class SettingsSaveFlow:
     """Единый сценарий сохранения: подтверждение перезаписи и уведомление."""

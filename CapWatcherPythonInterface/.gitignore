@@ -1,3 +1,4 @@
+# Python
 __pycache__/
 *.py[cod]
 .venv/
@@ -5,5 +6,6 @@ venv/
 .env
 .idea/
 .vscode/
-RecipeSettingsFolder/
-DetectorSettingsFolder/
+Settings/RecipeSettingsFolder/
+Settings/DetectorSettingsFolder/
+Settings/CameraSettingsFolder/

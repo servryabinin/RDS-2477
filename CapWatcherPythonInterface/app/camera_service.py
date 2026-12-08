@@ -370,6 +370,7 @@ class CameraManager(QObject):
     connectionChanged = Signal(object, object)   # CameraType, ConnectionStatus
     streamStarted = Signal(object)               # CameraType
     streamFailed = Signal(object, str)           # CameraType, сообщение
+    settingsLockChanged = Signal(object, bool)   # CameraType, камера занята настройками
 
     def __init__(self, config: LocalConfig | None = None, parent=None) -> None:
         super().__init__(parent)
@@ -380,6 +381,7 @@ class CameraManager(QObject):
         }
         self._workers: dict[CameraType, CameraWorker] = {}
         self._grab_workers: dict[CameraType, FrameGrabWorker] = {}
+        self._settings_workers: dict[CameraType, Any] = {}
         self._latest_frames: dict[CameraType, np.ndarray] = {}
         self._pending_grabs: set[CameraType] = set()
         self._sdk_initialized = False
@@ -496,6 +498,61 @@ class CameraManager(QObject):
             worker.deleteLater()
 
     # ------------------------------------------------------------------
+    # Параметры камеры (страница «Настройки камер и модуля»)
+    # ------------------------------------------------------------------
+    def is_settings_busy(self, camera: CameraType) -> bool:
+        """Камера открыта страницей настроек и недоступна для потока."""
+        return camera in self._settings_workers
+
+    def open_camera_settings(self, camera: CameraType, *, autostart: bool = True):
+        """Открывает камеру для чтения/записи параметров.
+
+        Возвращает поток управления параметрами или ``None``, если камера
+        занята потоком либо не подключена. При ``autostart=False`` вызывающий
+        код должен сам подключить сигналы и запустить поток.
+        """
+        existing = self._settings_workers.get(camera)
+        if existing is not None:
+            return existing
+        if self.is_streaming(camera):
+            return None
+        device_info = self._devices.get(camera)
+        if device_info is None:
+            return None
+
+        from .camera_parameters import CameraParameterWorker
+
+        worker = CameraParameterWorker(camera, device_info, self)
+        worker.finished.connect(
+            lambda camera=camera: self._on_settings_finished(camera)
+        )
+        self._settings_workers[camera] = worker
+        self.settingsLockChanged.emit(camera, True)
+        if autostart:
+            worker.start()
+        return worker
+
+    def close_camera_settings(self, camera: CameraType) -> None:
+        """Закрывает камеру, открытую страницей настроек."""
+        worker = self._settings_workers.pop(camera, None)
+        if worker is None:
+            return
+        worker.request_close()
+        if not worker.wait(4000):
+            worker.requestInterruption()
+            worker.terminate()
+            worker.wait(1000)
+        worker.deleteLater()
+        self.settingsLockChanged.emit(camera, False)
+
+    def _on_settings_finished(self, camera: CameraType) -> None:
+        worker = self._settings_workers.pop(camera, None)
+        if worker is None:
+            return
+        worker.deleteLater()
+        self.settingsLockChanged.emit(camera, False)
+
+    # ------------------------------------------------------------------
     # Потоки
     # ------------------------------------------------------------------
     def is_streaming(self, camera: CameraType) -> bool:
@@ -504,6 +561,12 @@ class CameraManager(QObject):
 
     def start_stream(self, camera: CameraType) -> bool:
         """Запускает получение кадров. False — камера не подключена."""
+        if self.is_settings_busy(camera):
+            self.streamFailed.emit(
+                camera, "Камера занята страницей настроек"
+            )
+            return False
+
         existing = self._workers.get(camera)
         if existing is not None and existing.isRunning():
             return True
@@ -541,6 +604,8 @@ class CameraManager(QObject):
 
     def shutdown(self) -> None:
         """Останавливает все потоки и освобождает MVS SDK."""
+        for camera in list(self._settings_workers):
+            self.close_camera_settings(camera)
         self.stop_all()
         for camera in list(self._grab_workers):
             worker = self._grab_workers.pop(camera)

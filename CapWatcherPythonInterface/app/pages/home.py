@@ -55,6 +55,7 @@ class HomePage(QWidget):
     """Главный экран макета."""
 
     streamsChanged = Signal(int)
+    cameraStateChanged = Signal(object)
 
     def __init__(self, camera_manager: CameraManager, parent=None) -> None:
         super().__init__(parent)
@@ -183,6 +184,7 @@ class HomePage(QWidget):
         self.cameras.frameReady.connect(self._on_frame)
         self.cameras.connectionChanged.connect(self._on_connection_changed)
         self.cameras.streamFailed.connect(self._on_stream_failed)
+        self.cameras.settingsLockChanged.connect(self._on_settings_lock_changed)
         self.cameras.refresh()
         self._sync_controls()
 
@@ -208,6 +210,24 @@ class HomePage(QWidget):
         if status is ConnectionStatus.CONNECTED:
             self._append_log(f"{camera.label}: камера подключена")
         self._sync_controls()
+        self.cameraStateChanged.emit(camera)
+
+    def _on_settings_lock_changed(self, camera: CameraType, locked: bool) -> None:
+        """Блокирует камеру на «Главной», пока её занимает страница настроек."""
+        try:
+            row = self._row_for(camera)
+        except ValueError:
+            return
+        self.tiles[row].set_external_lock(locked)
+        self._sync_controls()
+
+    def is_camera_busy(self, camera: CameraType) -> bool:
+        """Включён ли для камеры поток или анализ на «Главной»."""
+        try:
+            tile = self.tiles[self._row_for(camera)]
+        except (ValueError, IndexError):
+            return False
+        return tile.is_streaming() or tile.is_analysis_on()
 
     def _on_stream_changed(self, row: int, enabled: bool) -> None:
         camera = CAMERA_TYPES[row]
@@ -220,6 +240,7 @@ class HomePage(QWidget):
                 self._update_camera_status(row)
                 self.streamsChanged.emit(self.active_streams())
                 self._sync_controls()
+                self.cameraStateChanged.emit(camera)
                 return
             self._append_log(f"{camera.label}: поток запущен")
         else:
@@ -228,10 +249,12 @@ class HomePage(QWidget):
         self._update_camera_status(row)
         self.streamsChanged.emit(self.active_streams())
         self._sync_controls()
+        self.cameraStateChanged.emit(camera)
 
     def _on_analysis_changed(self, row: int) -> None:
         self._update_camera_status(row)
         self._sync_controls()
+        self.cameraStateChanged.emit(CAMERA_TYPES[row])
 
     def _on_defect_toggled(self, camera: str, defect: str, enabled: bool) -> None:
         action = "включена" if enabled else "выключена"
@@ -253,6 +276,7 @@ class HomePage(QWidget):
         self._update_camera_status(row)
         self.streamsChanged.emit(self.active_streams())
         self._sync_controls()
+        self.cameraStateChanged.emit(camera)
 
     def _sync_controls(self) -> None:
         total = len(self.tiles)
@@ -261,6 +285,7 @@ class HomePage(QWidget):
             for tile in self.tiles
             if self.cameras.connection_status(tile.camera)
             is ConnectionStatus.CONNECTED
+            and not tile.is_locked()
         )
         streaming = sum(1 for tile in self.tiles if tile.is_streaming())
         analysis_on = sum(1 for tile in self.tiles if tile.is_analysis_on())
@@ -294,6 +319,7 @@ class HomePage(QWidget):
         for tile in self.tiles:
             if (
                 not tile.is_streaming()
+                and not tile.is_locked()
                 and self.cameras.connection_status(tile.camera)
                 is ConnectionStatus.CONNECTED
             ):
@@ -306,7 +332,11 @@ class HomePage(QWidget):
 
     def enable_all_analysis(self) -> None:
         for tile in self.tiles:
-            if tile.is_streaming() and not tile.is_analysis_on():
+            if (
+                tile.is_streaming()
+                and not tile.is_analysis_on()
+                and not tile.is_locked()
+            ):
                 tile.set_analysis(True)
 
     def disable_all_analysis(self) -> None:

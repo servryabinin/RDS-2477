@@ -14,7 +14,6 @@ from PySide6.QtWidgets import (
     QDoubleSpinBox,
     QFrame,
     QGridLayout,
-    QGroupBox,
     QHBoxLayout,
     QHeaderView,
     QLabel,
@@ -309,6 +308,7 @@ class CameraTile(QFrame):
         self.camera = camera
         self._stream = False
         self._analysis = False
+        self._external_lock = False
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(em(0.35), em(0.35), em(0.35), em(0.35))
@@ -344,6 +344,32 @@ class CameraTile(QFrame):
     def is_analysis_on(self) -> bool:
         return self._analysis
 
+    def is_locked(self) -> bool:
+        return self._external_lock
+
+    def _refresh_controls(self) -> None:
+        self.stream_button.setEnabled(
+            not self._analysis and not self._external_lock
+        )
+        self.analysis_button.setEnabled(
+            self._stream and not self._external_lock
+        )
+        if self._external_lock:
+            hint = "Камера используется на странице настроек"
+            self.stream_button.setToolTip(hint)
+            self.analysis_button.setToolTip(hint)
+        elif self._analysis:
+            self.stream_button.setToolTip("Сначала выключите анализ")
+            self.analysis_button.setToolTip("")
+        else:
+            self.stream_button.setToolTip("")
+            self.analysis_button.setToolTip("")
+
+    def set_external_lock(self, locked: bool) -> None:
+        """Блокирует управление камерой, пока её занимает другая страница."""
+        self._external_lock = locked
+        self._refresh_controls()
+
     def _refresh_status(self) -> None:
         if self._analysis:
             state = StreamState.ANALYSIS
@@ -354,30 +380,26 @@ class CameraTile(QFrame):
         self.status.setText(state.value)
 
     def set_stream(self, enabled: bool) -> None:
+        if enabled and self._external_lock:
+            return
         self._stream = enabled
         if not enabled and self._analysis:
             self.set_analysis(False)
-        self.analysis_button.setEnabled(enabled)
-        self.stream_button.setEnabled(not self._analysis)
-        if self._analysis:
-            self.stream_button.setToolTip("Сначала выключите анализ")
-        else:
-            self.stream_button.setToolTip("")
         self.stream_button.setText("Поток: вкл" if enabled else "Поток: выкл")
         self.stream_button.setObjectName("TileButtonOn" if enabled else "TileButton")
         restyle(self.stream_button)
+        self._refresh_controls()
         self._refresh_status()
         self.streamChanged.emit(enabled)
 
     def set_analysis(self, enabled: bool) -> None:
+        if enabled and self._external_lock:
+            return
         self._analysis = enabled
         self.analysis_button.setText("Анализ: вкл" if enabled else "Анализ: выкл")
         self.analysis_button.setObjectName("TileButtonOn" if enabled else "TileButton")
-        self.stream_button.setEnabled(not enabled)
-        self.stream_button.setToolTip(
-            "Сначала выключите анализ" if enabled else ""
-        )
         restyle(self.analysis_button)
+        self._refresh_controls()
         self._refresh_status()
         self.analysisChanged.emit(enabled)
 
@@ -495,95 +517,6 @@ class StageCard(QFrame):
 
         area.setFixedHeight(rows * sample_row_height + max(0, rows - 1) * em(0.15))
         return area
-
-
-# ---------------------------------------------------------------------------
-# Карточка настроек камеры
-# ---------------------------------------------------------------------------
-class CameraSettingsCard(QFrame):
-    def __init__(self, title: str, parent=None) -> None:
-        super().__init__(parent)
-        self.setObjectName("CameraSettingsCard")
-
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(em(0.5), em(0.45), em(0.5), em(0.5))
-        layout.setSpacing(em(0.25))
-
-        header = QHBoxLayout()
-        title_label = QLabel(title)
-        title_label.setObjectName("CameraTitle")
-        header.addWidget(title_label)
-        header.addStretch(1)
-        header.addWidget(button("Сохранить", "small"))
-        layout.addLayout(header)
-
-        # Профиль
-        profile = QGroupBox("Профиль")
-        profile_form = QGridLayout(profile)
-        profile_form.setContentsMargins(em(0.35), em(0.3), em(0.35), em(0.3))
-        profile_form.setHorizontalSpacing(em(0.4))
-        profile_form.setVerticalSpacing(em(0.2))
-        profile_form.setColumnStretch(1, 1)
-        profile_form.addWidget(QLabel("Профиль:"), 0, 0)
-        profile_form.addWidget(combo(["settings_1", "settings_2", "settings_3"]), 0, 1)
-        profile_form.addWidget(QLabel("Название:"), 1, 0)
-        name = QLineEdit(f"Камера - {title}")
-        profile_form.addWidget(name, 1, 1)
-        layout.addWidget(profile)
-
-        # Подключение
-        connection = QGroupBox("Подключение")
-        connection_form = QGridLayout(connection)
-        connection_form.setContentsMargins(em(0.35), em(0.3), em(0.35), em(0.3))
-        connection_form.setHorizontalSpacing(em(0.4))
-        connection_form.setVerticalSpacing(em(0.2))
-        connection_form.setColumnStretch(1, 1)
-        connection_form.addWidget(QLabel("IP-адрес:"), 0, 0)
-        connection_form.addWidget(QLineEdit("192.168.0.10"), 0, 1)
-        self.connect_button = button("Подключиться")
-        self.connect_state = muted(
-            ConnectionStatus.DISCONNECTED.value, Qt.AlignmentFlag.AlignRight
-        )
-        connection_form.addWidget(self.connect_button, 1, 0)
-        connection_form.addWidget(self.connect_state, 1, 1)
-        layout.addWidget(connection)
-
-        # Параметры кадра
-        frame = QGroupBox("Параметры кадра")
-        frame_form = QGridLayout(frame)
-        frame_form.setContentsMargins(em(0.35), em(0.3), em(0.35), em(0.3))
-        frame_form.setHorizontalSpacing(em(0.4))
-        frame_form.setVerticalSpacing(em(0.2))
-        frame_form.setColumnStretch(1, 1)
-        frame_fields = [
-            ("Ширина, px:", spin(1920, 16, 65535)),
-            ("Высота, px:", spin(1080, 16, 65535)),
-            ("Выдержка, мкс:", spin(10000, 100, 1_000_000)),
-            ("Насыщенность:", spin(128, 0, 255)),
-        ]
-        for row, (label_text, widget) in enumerate(frame_fields):
-            frame_form.addWidget(QLabel(label_text), row, 0)
-            frame_form.addWidget(widget, row, 1)
-        layout.addWidget(frame)
-        layout.addStretch(1)
-
-        apply_button = button("Применить", "dark")
-        layout.addWidget(apply_button)
-
-        self._connected = False
-        self.connect_button.clicked.connect(self._toggle_connection)
-
-    def _toggle_connection(self) -> None:
-        self._connected = not self._connected
-        self.connect_button.setText("Отключиться" if self._connected else "Подключиться")
-        state = (
-            ConnectionStatus.CONNECTED
-            if self._connected
-            else ConnectionStatus.DISCONNECTED
-        )
-        self.connect_state.setText(state.value)
-        self.connect_state.setObjectName("OkText" if self._connected else "Muted")
-        restyle(self.connect_state)
 
 
 # ---------------------------------------------------------------------------

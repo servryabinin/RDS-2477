@@ -116,7 +116,7 @@ QFrame#Separator {{
     min-height: 1px;
     max-height: 1px;
 }}
-QFrame#CameraTile, QFrame#StageCard, QFrame#CameraSettingsCard {{
+QFrame#CameraTile, QFrame#StageCard {{
     background: {SURFACE};
     border: 1px solid {BORDER};
     border-radius: 10px;
@@ -464,11 +464,11 @@ QTableWidget#StatusTable, QTableWidget#ResultsTable {{
     font-size: 8pt;
 }}
 QTableWidget#StatusTable, QTableWidget#ResultsTable,
-QTableWidget#AssignmentsTable {{
+QTableWidget#AssignmentsTable, QTableWidget#ParametersTable {{
     gridline-color: {BORDER};
 }}
 QTableWidget#StatusTable::item, QTableWidget#ResultsTable::item,
-QTableWidget#AssignmentsTable::item {{
+QTableWidget#AssignmentsTable::item, QTableWidget#ParametersTable::item {{
     padding: 1px 6px;
     border-bottom: none;
 }}
@@ -476,7 +476,8 @@ QTableWidget#AssignmentsTable::item {{
     padding: 3px 4px;
 }}
 QTableWidget#StatusTable QHeaderView::section,
-QTableWidget#ResultsTable QHeaderView::section {{
+QTableWidget#ResultsTable QHeaderView::section,
+QTableWidget#ParametersTable QHeaderView::section {{
     padding: 3px 6px;
     font-size: 8pt;
 }}
