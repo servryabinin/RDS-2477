@@ -19,6 +19,7 @@ class ModuleSettings:
     connection_type: str = "TCP"
     ip_address: str = "192.168.1.10"
     port: int = 502
+    serial_port: str = "COM1"
     camera_mappings: dict[str, dict[str, int]] = field(default_factory=dict)
     rejector_enabled: bool = True
     sound_enabled: bool = False
@@ -34,6 +35,7 @@ class ModuleSettings:
             "ConnectionType": self.connection_type,
             "IpAddress": self.ip_address,
             "Port": self.port,
+            "SerialPort": self.serial_port,
             "CameraMappings": self.camera_mappings,
             "Rejector": {
                 "DistanceTicks": self.rejector_distance_ticks,
@@ -67,6 +69,7 @@ class ModuleSettings:
             connection_type=str(data.get("ConnectionType") or "TCP"),
             ip_address=str(data.get("IpAddress") or "192.168.1.10"),
             port=max(1, min(65535, _int(data.get("Port"), 502))),
+            serial_port=str(data.get("SerialPort") or "COM1"),
             camera_mappings=camera_mappings,
             rejector_enabled=_bool(rejector.get("Enabled"), True),
             sound_enabled=_bool(data.get("SoundEnabled"), False),

@@ -195,7 +195,9 @@ class HomePage(QWidget):
         for index, (camera, image_name) in enumerate(
             zip(CAMERA_TYPES, CAMERA_IMAGES)
         ):
-            tile = CameraTile(camera, image_name)
+            tile = CameraTile(
+                camera, image_name, self.cameras.config.serial_for(camera)
+            )
             tile.streamChanged.connect(
                 lambda enabled, row=index: self._on_stream_changed(row, enabled)
             )

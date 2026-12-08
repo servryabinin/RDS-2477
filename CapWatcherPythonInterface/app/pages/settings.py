@@ -113,8 +113,8 @@ class SettingsPage(QWidget):
         right_layout.addWidget(self._build_module_panel(), 4)
         right_layout.addWidget(self._build_save_panel(), 1)
 
-        root.addWidget(left, 62)
-        root.addWidget(right, 38)
+        root.addWidget(left, 70)
+        root.addWidget(right, 30)
 
         self._refresh_camera_combo()
         self._refresh_settings_combo()
@@ -693,6 +693,7 @@ class SettingsPage(QWidget):
         profile_row.setSpacing(em(0.4))
         profile_row.addWidget(QLabel("Тип модуля:"))
         self.module_type_combo = combo([item.value for item in ModuleType])
+        self.module_type_combo.setObjectName("WhiteCombo")
         self.module_type_combo.currentTextChanged.connect(self._on_module_type_changed)
         profile_row.addWidget(self.module_type_combo, 1)
         profile_row.addWidget(QLabel("Настройки:"))
@@ -729,6 +730,7 @@ class SettingsPage(QWidget):
         connection_row.setSpacing(em(0.4))
         connection_row.addWidget(QLabel("Тип соединения:"))
         self.module_connection_combo = combo([item.value for item in ProtocolType])
+        self.module_connection_combo.setObjectName("WhiteCombo")
         self.module_connection_combo.currentTextChanged.connect(
             self._update_module_connection_fields
         )
@@ -750,6 +752,14 @@ class SettingsPage(QWidget):
         self.module_port_spin = spin(502, 1, 65535)
         port_row.addWidget(self.module_port_spin, 1)
         connection_content.addLayout(port_row)
+
+        serial_row = QHBoxLayout()
+        serial_row.setSpacing(em(0.4))
+        self.module_serial_label = QLabel("COM-порт:")
+        serial_row.addWidget(self.module_serial_label)
+        self.module_serial_edit = QLineEdit("COM1")
+        serial_row.addWidget(self.module_serial_edit, 1)
+        connection_content.addLayout(serial_row)
 
         self.connect_button = button("Подключиться")
         self.connect_button.clicked.connect(self._toggle_module)
@@ -829,6 +839,11 @@ class SettingsPage(QWidget):
             "TCP",
             "UDP",
         }
+        show_serial = self.module_connection_combo.currentText() in {
+            "USB",
+            "RS-232",
+            "RS-485",
+        }
         for widget in (
             self.module_ip_label,
             self.module_ip_edit,
@@ -836,6 +851,8 @@ class SettingsPage(QWidget):
             self.module_port_spin,
         ):
             widget.setEnabled(show_network)
+        self.module_serial_label.setEnabled(show_serial)
+        self.module_serial_edit.setEnabled(show_serial)
 
     def _on_module_type_changed(self, *_args) -> None:
         self._refresh_module_profiles()
@@ -897,6 +914,7 @@ class SettingsPage(QWidget):
         )
         self.module_ip_edit.setText(settings.ip_address)
         self.module_port_spin.setValue(settings.port)
+        self.module_serial_edit.setText(settings.serial_port)
         for key, widgets in self.module_camera_values.items():
             values = settings.camera_mappings.get(key, {})
             default_distance = (
@@ -934,6 +952,7 @@ class SettingsPage(QWidget):
             connection_type=self.module_connection_combo.currentText(),
             ip_address=self.module_ip_edit.text().strip(),
             port=self.module_port_spin.value(),
+            serial_port=self.module_serial_edit.text().strip(),
             camera_mappings=camera_mappings,
             rejector_enabled=self.module_rejector_enabled.isChecked(),
             sound_enabled=self.module_sound_enabled.isChecked(),
@@ -951,6 +970,12 @@ class SettingsPage(QWidget):
         self, *, show_message: bool = True, persist: bool = True
     ) -> None:
         settings = self._current_module_settings()
+        previous_module = self.active_module
+        if previous_module is not None:
+            try:
+                previous_module.disconnect()
+            except OSError:
+                pass
         try:
             module = create_module(
                 ModuleType.from_value(settings.module_type),
@@ -963,17 +988,31 @@ class SettingsPage(QWidget):
             )
             return
         self.active_module = module
+        connection_error = None
+        try:
+            module.connect(settings)
+        except (OSError, ConnectionError, RuntimeError, ValueError) as exc:
+            connection_error = str(exc)
         self.moduleTypeChanged.emit(settings.module_type)
         if self._home is not None:
             self._home.set_active_module(module)
             if persist:
                 self._persist_module_selection()
+        self._set_module_connection_state(module.connected)
         if show_message:
-            QMessageBox.information(
-                self,
-                "Настройки модуля",
-                "Настройки применены. Выбранный модуль будет использоваться дальше.",
-            )
+            if connection_error:
+                QMessageBox.warning(
+                    self,
+                    "Настройки модуля",
+                    "Настройки применены, но соединение не установлено:\n"
+                    f"{connection_error}",
+                )
+            else:
+                QMessageBox.information(
+                    self,
+                    "Настройки модуля",
+                    "Настройки применены. Выбранный модуль подключён.",
+                )
 
     def _save_module_settings(self) -> None:
         settings = self._current_module_settings()
@@ -1003,12 +1042,53 @@ class SettingsPage(QWidget):
         )
 
     def _toggle_module(self) -> None:
-        self._module_connected = not self._module_connected
-        self.connect_button.setText("Отключиться" if self._module_connected else "Подключиться")
-        self.module_state.setText("Подключён" if self._module_connected else "Не подключён")
-        self.module_state.setObjectName("OkText" if self._module_connected else "Muted")
+        module = self.active_module
+        if module is None:
+            self._apply_module_settings(show_message=False)
+            module = self.active_module
+        if module is None:
+            return
+        if module.connected:
+            try:
+                module.disconnect()
+            except OSError as exc:
+                QMessageBox.warning(
+                    self,
+                    "Отключение модуля",
+                    f"Не удалось корректно закрыть соединение:\n{exc}",
+                )
+            self._set_module_connection_state(False)
+            return
+        try:
+            module.connect(module.settings)
+        except (OSError, ConnectionError, RuntimeError, ValueError) as exc:
+            self._set_module_connection_state(False)
+            QMessageBox.warning(
+                self,
+                "Подключение модуля",
+                f"Не удалось подключиться к модулю:\n{exc}",
+            )
+            return
+        self._set_module_connection_state(True)
+
+    def disconnect_active_module(self) -> None:
+        if self.active_module is not None:
+            try:
+                self.active_module.disconnect()
+            except OSError:
+                pass
+            finally:
+                self._set_module_connection_state(False)
+
+    def _set_module_connection_state(self, connected: bool) -> None:
+        self._module_connected = connected
+        self.connect_button.setText(
+            "Отключиться" if connected else "Подключиться"
+        )
+        self.module_state.setText("Подключён" if connected else "Не подключён")
+        self.module_state.setObjectName("OkText" if connected else "Muted")
         restyle(self.module_state)
-        self.moduleConnected.emit(self._module_connected)
+        self.moduleConnected.emit(connected)
 
     # ------------------------------------------------------------------
     # Сохранение изображений

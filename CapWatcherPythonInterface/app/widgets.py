@@ -323,7 +323,13 @@ class CameraTile(QFrame):
     streamChanged = Signal(bool)
     analysisChanged = Signal(bool)
 
-    def __init__(self, camera: CameraType, image_name: str, parent=None) -> None:
+    def __init__(
+        self,
+        camera: CameraType,
+        image_name: str,
+        serial_number: str = "",
+        parent=None,
+    ) -> None:
         super().__init__(parent)
         self.setObjectName("CameraTile")
         self.camera = camera
@@ -335,8 +341,9 @@ class CameraTile(QFrame):
         layout.setContentsMargins(em(0.35), em(0.35), em(0.35), em(0.35))
         layout.setSpacing(em(0.25))
 
-        title_label = QLabel(camera.label)
+        title_label = QLabel(f"{camera.label} - {serial_number or '—'}")
         title_label.setObjectName("CameraTitle")
+        title_label.setToolTip(serial_number or "Серийный номер не задан")
         layout.addWidget(title_label)
 
         self.image = AspectImage(load_pixmap(image_name))
@@ -560,7 +567,7 @@ class StatusTable(QTableWidget):
         self.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setAlternatingRowColors(True)
-        self.setShowGrid(True)
+        self.setShowGrid(False)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setMinimumHeight(0)
@@ -646,7 +653,7 @@ class DefectTable(QTableWidget):
         self.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setAlternatingRowColors(True)
-        self.setShowGrid(True)
+        self.setShowGrid(False)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setMinimumHeight(0)
@@ -732,7 +739,7 @@ class GeneralResultsTable(QTableWidget):
         self.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setAlternatingRowColors(True)
-        self.setShowGrid(True)
+        self.setShowGrid(False)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setMinimumHeight(0)
@@ -823,7 +830,7 @@ class AssignmentsPanel(QWidget):
         self.table.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
         self.table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.table.setAlternatingRowColors(True)
-        self.table.setShowGrid(True)
+        self.table.setShowGrid(False)
         self.table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.table.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.table.setMinimumHeight(0)

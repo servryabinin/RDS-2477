@@ -40,6 +40,7 @@ class MainWindow(QMainWindow):
         self.recipes = RecipesPage()
         self.detectors = DetectorsPage()
         self.settings = SettingsPage(self.cameras)
+        self.settings.moduleConnected.connect(self.home.set_module_connected)
 
         self.recipes.set_home(self.home)
         self.detectors.set_home(self.home)
@@ -66,8 +67,6 @@ class MainWindow(QMainWindow):
 
         self.setCentralWidget(central)
 
-        self.settings.moduleConnected.connect(self.home.set_module_connected)
-
         # Размер окна — доля доступного экрана, а не абсолютные пиксели.
         screen = QGuiApplication.primaryScreen()
         if screen is not None:
@@ -78,5 +77,6 @@ class MainWindow(QMainWindow):
             self.move(frame.topLeft())
 
     def closeEvent(self, event) -> None:  # noqa: N802 (Qt API)
+        self.settings.disconnect_active_module()
         self.cameras.shutdown()
         super().closeEvent(event)
