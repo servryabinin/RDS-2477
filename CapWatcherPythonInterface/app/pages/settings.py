@@ -339,8 +339,6 @@ class SettingsPage(QWidget):
         settings = self.settings_combo.currentData()
         if isinstance(settings, CameraSettings):
             self.name_edit.setText(settings.name)
-            if self._home is not None and self._home.local_config is not None:
-                self._home.local_config.set_selection(self._current_camera(), "camera", settings.name)
             self._apply_settings(settings)
 
     def _open_settings(self) -> None:
@@ -399,6 +397,8 @@ class SettingsPage(QWidget):
             return
         self._save_flow.notify_saved(self)
         self._refresh_settings_combo(select_name=name)
+        if self._home is not None:
+            self._home.refresh_assignments()
 
     # ------------------------------------------------------------------
     # Блок «Параметры камеры»

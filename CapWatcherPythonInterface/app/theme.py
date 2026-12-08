@@ -96,11 +96,12 @@ QPushButton#HeaderButton:hover {{ background: {ACCENT_SOFT}; }}
 QPushButton#HeaderButton:pressed {{ background: #DCE8FF; }}
 
 /* Карточки и панели ----------------------------------------------------- */
-QFrame#Card {{
+QFrame#Card, QFrame#JournalPanel {{
     background: {SURFACE};
     border: 1px solid {BORDER};
     border-radius: 14px;
 }}
+QFrame#JournalPanel[hovered="true"] {{ border-color: {ACCENT_LIGHT}; }}
 QFrame#CardHeader {{
     background: transparent;
     border: none;

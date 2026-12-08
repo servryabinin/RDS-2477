@@ -1,8 +1,10 @@
 """Вкладка «Главная»: изображения с камер, статусы и результаты инспекции."""
 from __future__ import annotations
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import QEvent, QRectF, Qt, Signal
+from PySide6.QtGui import QColor, QCursor, QPainter, QPen
 from PySide6.QtWidgets import (
+    QFrame,
     QGridLayout,
     QHBoxLayout,
     QPlainTextEdit,
@@ -53,6 +55,112 @@ STATUS_ROWS = [
 ] + [
     ("Модуль отбраковки (ПР-205)", "Не подключён", "—"),
 ]
+
+
+class JournalPanel(SectionPanel):
+    """Журнал, который сворачивается по нажатию на заголовок."""
+
+    clicked = Signal()
+
+    def __init__(self) -> None:
+        super().__init__("Журнал событий")
+        self.setObjectName("JournalPanel")
+        self.setMouseTracking(True)
+        header = self.layout().itemAt(0).widget()
+        self.watch_toggle_area(header)
+
+    def watch_toggle_area(self, widget: QWidget) -> None:
+        widget.installEventFilter(self)
+        widget.setCursor(Qt.CursorShape.PointingHandCursor)
+        for child in widget.findChildren(QWidget):
+            child.installEventFilter(self)
+            child.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def eventFilter(self, watched, event):  # noqa: N802 (Qt API)
+        if (
+            event.type() == QEvent.Type.MouseButtonRelease
+            and event.button() == Qt.MouseButton.LeftButton
+        ):
+            self.clicked.emit()
+            return True
+        if event.type() == QEvent.Type.Enter:
+            self._set_hovered(True)
+        elif event.type() == QEvent.Type.Leave:
+            self._set_hovered(
+                self.rect().contains(self.mapFromGlobal(QCursor.pos()))
+            )
+        return super().eventFilter(watched, event)
+
+    def _set_hovered(self, hovered: bool) -> None:
+        if self.property("hovered") == hovered:
+            return
+        self.setProperty("hovered", hovered)
+        self.style().unpolish(self)
+        self.style().polish(self)
+
+    def enterEvent(self, event) -> None:  # noqa: N802 (Qt API)
+        self._set_hovered(True)
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:  # noqa: N802 (Qt API)
+        self._set_hovered(False)
+        super().leaveEvent(event)
+
+
+class JournalToggle(QFrame):
+    """Узкая вертикальная кнопка для раскрытия журнала."""
+
+    clicked = Signal()
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setObjectName("JournalToggle")
+        self.setFixedWidth(em(2.4))
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setMouseTracking(True)
+
+    def enterEvent(self, event) -> None:  # noqa: N802 (Qt API)
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:  # noqa: N802 (Qt API)
+        self.update()
+        super().leaveEvent(event)
+
+    def paintEvent(self, event) -> None:  # noqa: N802 (Qt API)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        hovered = self.underMouse()
+        painter.setBrush(QColor("#EAF1FF" if hovered else "#FFFFFF"))
+        painter.setPen(QPen(QColor("#2563EB" if hovered else "#E2E6ED"), 1))
+        painter.drawRoundedRect(self.rect().adjusted(0, 0, -1, -1), 14, 14)
+        painter.save()
+        painter.translate(self.width() / 2, self.height() / 2)
+        painter.rotate(-90)
+        font = painter.font()
+        font.setFamily("Segoe UI")
+        font.setPointSize(10)
+        font.setBold(True)
+        painter.setFont(font)
+        painter.setPen(QColor("#004BD7"))
+        painter.drawText(
+            QRectF(
+                -self.height() / 2,
+                -self.width() / 2,
+                self.height(),
+                self.width(),
+            ),
+            Qt.AlignmentFlag.AlignCenter,
+            "Журнал событий",
+        )
+        painter.restore()
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802 (Qt API)
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit()
+            event.accept()
+            return
+        super().mousePressEvent(event)
 
 
 class HomePage(QWidget):
@@ -151,18 +259,33 @@ class HomePage(QWidget):
         bottom_layout.setContentsMargins(0, 0, 0, 0)
         bottom_layout.setSpacing(em(0.45))
 
-        log_panel = SectionPanel("Журнал событий")
+        log_panel = JournalPanel()
+        self.log_panel = log_panel
         self.log = QPlainTextEdit()
         self.log.setObjectName("Log")
         self.log.setReadOnly(True)
         self.log.setPlaceholderText("События системы появятся здесь…")
         log_panel.body.addWidget(self.log, 1)
+        log_panel.watch_toggle_area(self.log)
 
         assignments_panel = SectionPanel("Управление инспекцией")
+        self.assignments_panel = assignments_panel
         self.assignments = AssignmentsPanel(CAMERAS)
         assignments_panel.body.addWidget(self.assignments, 1)
         bottom_layout.addWidget(assignments_panel, 3)
         bottom_layout.addWidget(log_panel, 2)
+        self.journal_toggle = JournalToggle()
+        bottom_layout.addWidget(self.journal_toggle, 0)
+        self._bottom_layout = bottom_layout
+        self._journal_expanded = False
+        log_panel.setVisible(False)
+        self._bottom_layout.setStretch(0, 1)
+        log_panel.clicked.connect(self._toggle_journal)
+        self.journal_toggle.clicked.connect(self._toggle_journal)
+        log_panel.setCursor(Qt.CursorShape.PointingHandCursor)
+        log_panel.layout().itemAt(0).widget().setCursor(
+            Qt.CursorShape.PointingHandCursor
+        )
 
         right_layout.addWidget(bottom, 1)
 
@@ -207,6 +330,13 @@ class HomePage(QWidget):
 
     def _append_log(self, message: str) -> None:
         self.log.appendPlainText(message)
+
+    def _toggle_journal(self) -> None:
+        self._journal_expanded = not self._journal_expanded
+        self.log_panel.setVisible(self._journal_expanded)
+        self.journal_toggle.setVisible(not self._journal_expanded)
+        self._bottom_layout.setStretch(0, 3 if self._journal_expanded else 1)
+        self._bottom_layout.setStretch(1, 2)
 
     def _on_frame(self, camera: CameraType, image) -> None:
         row = self._row_for(camera)
