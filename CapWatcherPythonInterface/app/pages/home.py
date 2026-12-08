@@ -176,6 +176,7 @@ class HomePage(QWidget):
         self.setObjectName("Page")
         self.cameras = camera_manager
         self.local_config = local_config
+        self.active_module = None
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -454,6 +455,14 @@ class HomePage(QWidget):
             "Подключён" if connected else "Не подключён",
             "—",
         )
+
+    def set_module_type(self, module_type: str) -> None:
+        self.status_table.set_equipment_name(len(CAMERAS), module_type)
+
+    def set_active_module(self, module) -> None:
+        self.active_module = module
+        if module is not None:
+            self.set_module_type(module.module_type)
 
     def start_all_streams(self) -> None:
         for tile in self.tiles:

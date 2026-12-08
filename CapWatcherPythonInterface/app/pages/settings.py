@@ -28,6 +28,8 @@ from Settings import (
     ModuleSettingsRepository,
     SettingsSaveFlow,
 )
+from Communication.Modules import ModuleType, create_module
+from Communication.Protocols.protocol_type import ProtocolType
 
 from ..assets import AspectImage, pixmap_from_array
 from ..camera_parameters import CameraParameter
@@ -51,12 +53,15 @@ _EMPTY_FRAME_LABEL = "Кадр — | —×— | —"
 
 class SettingsPage(QWidget):
     moduleConnected = Signal(bool)
+    moduleTypeChanged = Signal(str)
 
     def __init__(self, camera_manager=None, parent=None) -> None:
         super().__init__(parent)
         self.setObjectName("Page")
 
         self._module_connected = False
+        self._restoring_module_selection = False
+        self.active_module = None
         self._home = None
         self._visible = False
         self._camera_manager = camera_manager
@@ -104,8 +109,8 @@ class SettingsPage(QWidget):
         right_layout = QVBoxLayout(right)
         right_layout.setContentsMargins(0, 0, 0, 0)
         right_layout.setSpacing(em(0.45))
-        right_layout.addWidget(self._build_module_panel(), 3)
-        right_layout.addWidget(self._build_save_panel(), 2)
+        right_layout.addWidget(self._build_module_panel(), 4)
+        right_layout.addWidget(self._build_save_panel(), 1)
 
         root.addWidget(left, 62)
         root.addWidget(right, 38)
@@ -120,6 +125,17 @@ class SettingsPage(QWidget):
         self._home = home
         if home is not None:
             home.cameraStateChanged.connect(self._on_home_camera_state_changed)
+            self.moduleTypeChanged.connect(home.set_module_type)
+            selection = home.local_config.active_module_selection
+            module_type = selection.get("type", "")
+            self._restoring_module_selection = True
+            if module_type and self.module_type_combo.findText(module_type) >= 0:
+                self.module_type_combo.setCurrentText(module_type)
+            profile_name = selection.get("profile", "")
+            self._refresh_module_profiles(select_name=profile_name)
+            self._apply_module_settings(show_message=False, persist=False)
+            self._restoring_module_selection = False
+            home.set_module_type(self.module_type_combo.currentText())
         if self._visible:
             self._refresh_camera_combo()
             self._refresh_settings_combo()
@@ -658,13 +674,16 @@ class SettingsPage(QWidget):
         panel = SectionPanel("Настройка параметров модуля")
 
         profile_panel = SectionPanel("Профиль модуля")
+        profile_host = QWidget()
+        profile_host.setObjectName("TopBar")
+        profile_content = QVBoxLayout(profile_host)
+        profile_content.setContentsMargins(em(0.6), em(0.4), em(0.6), em(0.4))
+        profile_content.setSpacing(em(0.4))
         profile_row = QHBoxLayout()
         profile_row.setSpacing(em(0.4))
         profile_row.addWidget(QLabel("Тип модуля:"))
-        self.module_type_combo = combo(["Овен ПР-205", "PROMPOWER PMP301-24A8"])
-        self.module_type_combo.currentTextChanged.connect(
-            self._refresh_module_profiles
-        )
+        self.module_type_combo = combo([item.value for item in ModuleType])
+        self.module_type_combo.currentTextChanged.connect(self._on_module_type_changed)
         profile_row.addWidget(self.module_type_combo, 1)
         profile_row.addWidget(QLabel("Настройки:"))
         self.module_profile_combo = QComboBox()
@@ -673,7 +692,7 @@ class SettingsPage(QWidget):
             self._on_module_profile_selected
         )
         profile_row.addWidget(self.module_profile_combo, 1)
-        profile_panel.body.addLayout(profile_row)
+        profile_content.addLayout(profile_row)
 
         name_row = QHBoxLayout()
         name_row.setSpacing(em(0.4))
@@ -686,36 +705,52 @@ class SettingsPage(QWidget):
         open_button = button("Открыть", "secondary")
         open_button.clicked.connect(self._open_module_settings_folder)
         name_row.addWidget(open_button)
-        profile_panel.body.addLayout(name_row)
+        profile_content.addLayout(name_row)
+        profile_panel.body.addWidget(profile_host)
         panel.body.addWidget(profile_panel)
 
         connection_panel = SectionPanel("Подключение")
+        connection_host = QWidget()
+        connection_host.setObjectName("TopBar")
+        connection_content = QVBoxLayout(connection_host)
+        connection_content.setContentsMargins(em(0.6), em(0.4), em(0.6), em(0.4))
+        connection_content.setSpacing(em(0.3))
         connection_row = QHBoxLayout()
         connection_row.setSpacing(em(0.4))
         connection_row.addWidget(QLabel("Тип соединения:"))
-        self.module_connection_combo = combo(
-            ["TCP", "UDP", "USB", "RS-232", "RS-485"]
-        )
+        self.module_connection_combo = combo([item.value for item in ProtocolType])
         self.module_connection_combo.currentTextChanged.connect(
             self._update_module_connection_fields
         )
         connection_row.addWidget(self.module_connection_combo, 1)
+        connection_content.addLayout(connection_row)
+
+        ip_row = QHBoxLayout()
+        ip_row.setSpacing(em(0.4))
         self.module_ip_label = QLabel("IP-адрес:")
-        connection_row.addWidget(self.module_ip_label)
+        ip_row.addWidget(self.module_ip_label)
         self.module_ip_edit = QLineEdit("192.168.1.10")
-        self.module_ip_edit.setMaximumWidth(em(13))
-        connection_row.addWidget(self.module_ip_edit)
+        ip_row.addWidget(self.module_ip_edit, 1)
+        connection_content.addLayout(ip_row)
+
+        port_row = QHBoxLayout()
+        port_row.setSpacing(em(0.4))
         self.module_port_label = QLabel("Порт:")
-        connection_row.addWidget(self.module_port_label)
+        port_row.addWidget(self.module_port_label)
         self.module_port_spin = spin(502, 1, 65535)
-        self.module_port_spin.setMaximumWidth(em(6))
-        connection_row.addWidget(self.module_port_spin)
+        port_row.addWidget(self.module_port_spin, 1)
+        connection_content.addLayout(port_row)
+
+        action_row = QHBoxLayout()
+        action_row.addStretch(1)
         self.connect_button = button("Подключиться")
         self.connect_button.clicked.connect(self._toggle_module)
-        connection_row.addWidget(self.connect_button)
+        action_row.addWidget(self.connect_button)
         self.module_state = muted("Не подключён")
-        connection_row.addWidget(self.module_state)
-        connection_panel.body.addLayout(connection_row)
+        action_row.addWidget(self.module_state)
+        connection_content.addLayout(action_row)
+
+        connection_panel.body.addWidget(connection_host)
         panel.body.addWidget(connection_panel)
 
         self.module_table = QTableWidget(9, 3)
@@ -733,9 +768,8 @@ class SettingsPage(QWidget):
             QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding
         )
         header = self.module_table.horizontalHeader()
-        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        for column in range(3):
+            header.setSectionResizeMode(column, QHeaderView.ResizeMode.Stretch)
         header.setHighlightSections(False)
         vertical = self.module_table.verticalHeader()
         vertical.setVisible(False)
@@ -744,6 +778,7 @@ class SettingsPage(QWidget):
         vertical.setDefaultSectionSize(em(2))
 
         self.module_camera_values: dict[str, tuple[object, object]] = {}
+        self.module_boolean_registers: dict[str, object] = {}
         table_rows = CAMERAS + [
             "Отбраковщик",
             "Отбраковщик вкл/выкл",
@@ -763,13 +798,20 @@ class SettingsPage(QWidget):
             else:
                 state = checkbox("", row == len(CAMERAS) + 1)
                 self.module_table.setCellWidget(row, 1, state)
-                self.module_table.setSpan(row, 1, 1, 2)
+                register = spin(0, 0, 65_535)
+                self.module_table.setCellWidget(row, 2, register)
                 if row == len(CAMERAS) + 1:
                     self.module_rejector_enabled = state
+                    self.module_boolean_registers["Отбраковщик вкл/выкл"] = register
                 else:
                     self.module_sound_enabled = state
+                    self.module_boolean_registers["Звуковой сигнал вкл/выкл"] = register
 
         panel.body.addWidget(self.module_table, 1)
+        self.apply_module_button = button("Применить", "dark")
+        self.apply_module_button.setMinimumHeight(em(1.9))
+        self.apply_module_button.clicked.connect(self._apply_module_settings)
+        panel.body.addWidget(self.apply_module_button)
         self._refresh_module_profiles()
         self._update_module_connection_fields()
         return panel
@@ -785,7 +827,12 @@ class SettingsPage(QWidget):
             self.module_port_label,
             self.module_port_spin,
         ):
-            widget.setVisible(show_network)
+            widget.setEnabled(show_network)
+
+    def _on_module_type_changed(self, module_type: str) -> None:
+        self._refresh_module_profiles()
+        self.moduleTypeChanged.emit(module_type)
+        self._persist_module_selection()
 
     def _refresh_module_profiles(self, *_args, select_name: str | None = None) -> None:
         module_type = self.module_type_combo.currentText()
@@ -823,6 +870,15 @@ class SettingsPage(QWidget):
             )
             return
         self._load_module_settings(settings)
+        self._persist_module_selection()
+
+    def _persist_module_selection(self) -> None:
+        if self._restoring_module_selection or self._home is None:
+            return
+        self._home.local_config.set_active_module(
+            self.module_type_combo.currentText(),
+            self.module_profile_combo.currentText() or self.module_name_edit.text(),
+        )
 
     def _load_module_settings(self, settings: ModuleSettings) -> None:
         self.module_name_edit.setText(settings.name)
@@ -846,6 +902,12 @@ class SettingsPage(QWidget):
             widgets[1].setValue(values.get("Register", default_register))
         self.module_rejector_enabled.setChecked(settings.rejector_enabled)
         self.module_sound_enabled.setChecked(settings.sound_enabled)
+        self.module_boolean_registers["Отбраковщик вкл/выкл"].setValue(
+            settings.rejector_enabled_register
+        )
+        self.module_boolean_registers["Звуковой сигнал вкл/выкл"].setValue(
+            settings.sound_enabled_register
+        )
 
     def _current_module_settings(self) -> ModuleSettings:
         camera_mappings = {
@@ -868,9 +930,42 @@ class SettingsPage(QWidget):
             camera_mappings=camera_mappings,
             rejector_enabled=self.module_rejector_enabled.isChecked(),
             sound_enabled=self.module_sound_enabled.isChecked(),
+            rejector_enabled_register=self.module_boolean_registers[
+                "Отбраковщик вкл/выкл"
+            ].value(),
+            sound_enabled_register=self.module_boolean_registers[
+                "Звуковой сигнал вкл/выкл"
+            ].value(),
             rejector_distance_ticks=rejector_distance.value(),
             rejector_register=rejector_register.value(),
         )
+
+    def _apply_module_settings(
+        self, *, show_message: bool = True, persist: bool = True
+    ) -> None:
+        settings = self._current_module_settings()
+        try:
+            module = create_module(
+                ModuleType.from_value(settings.module_type),
+                ProtocolType.from_value(settings.connection_type),
+            )
+            module.apply_settings(settings)
+        except (ValueError, TypeError) as exc:
+            QMessageBox.warning(
+                self, "Настройки модуля", f"Не удалось применить настройки:\n{exc}"
+            )
+            return
+        self.active_module = module
+        if self._home is not None:
+            self._home.set_active_module(module)
+            if persist:
+                self._persist_module_selection()
+        if show_message:
+            QMessageBox.information(
+                self,
+                "Настройки модуля",
+                "Настройки применены. Выбранный модуль будет использоваться дальше.",
+            )
 
     def _save_module_settings(self) -> None:
         settings = self._current_module_settings()
@@ -891,6 +986,7 @@ class SettingsPage(QWidget):
             return
         self._module_save_flow.notify_saved(self)
         self._refresh_module_profiles(select_name=settings.name)
+        self._persist_module_selection()
 
     def _open_module_settings_folder(self) -> None:
         self.module_settings_repo.ensure()

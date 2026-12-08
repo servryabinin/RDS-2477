@@ -594,6 +594,11 @@ class StatusTable(QTableWidget):
         state_item.setText(state)
         state_item.setForeground(QColor(self._state_color(state)))
 
+    def set_equipment_name(self, row: int, name: str) -> None:
+        item = self.item(row, 0)
+        if item is not None:
+            item.setText(name)
+
 
 # ---------------------------------------------------------------------------
 # Таблица дефектов

@@ -22,6 +22,8 @@ class ModuleSettings:
     camera_mappings: dict[str, dict[str, int]] = field(default_factory=dict)
     rejector_enabled: bool = True
     sound_enabled: bool = False
+    rejector_enabled_register: int = 0
+    sound_enabled_register: int = 0
     rejector_distance_ticks: int = 0
     rejector_register: int = 0
 
@@ -37,8 +39,10 @@ class ModuleSettings:
                 "DistanceTicks": self.rejector_distance_ticks,
                 "Register": self.rejector_register,
                 "Enabled": self.rejector_enabled,
+                "EnabledRegister": self.rejector_enabled_register,
             },
             "SoundEnabled": self.sound_enabled,
+            "SoundEnabledRegister": self.sound_enabled_register,
         }
 
     @classmethod
@@ -66,6 +70,8 @@ class ModuleSettings:
             camera_mappings=camera_mappings,
             rejector_enabled=_bool(rejector.get("Enabled"), True),
             sound_enabled=_bool(data.get("SoundEnabled"), False),
+            rejector_enabled_register=_int(rejector.get("EnabledRegister"), 0),
+            sound_enabled_register=_int(data.get("SoundEnabledRegister"), 0),
             rejector_distance_ticks=_int(rejector.get("DistanceTicks"), 0),
             rejector_register=_int(rejector.get("Register"), 0),
         )

@@ -31,6 +31,7 @@ class LocalConfig:
         self._selections: dict[CameraType, dict[str, str]] = {
             camera: {} for camera in CAMERA_TYPES
         }
+        self._active_module: dict[str, str] = {}
         self.load()
 
     def load(self) -> dict[CameraType, str]:
@@ -42,6 +43,13 @@ class LocalConfig:
             data = {}
         if not isinstance(data, dict):
             data = {}
+        module = data.get("module", {})
+        if not isinstance(module, dict):
+            module = {}
+        self._active_module = {
+            "type": str(module.get("type", "")),
+            "profile": str(module.get("profile", "")),
+        }
 
         # Поддерживаем и плоский формат, и вариант с обёрткой "cameras".
         cameras = data.get("cameras", data)
@@ -111,15 +119,24 @@ class LocalConfig:
                 current.pop(kind, None)
         self.save()
 
+    @property
+    def active_module_selection(self) -> Mapping[str, str]:
+        return dict(self._active_module)
+
+    def set_active_module(self, module_type: str, profile: str) -> None:
+        self._active_module = {"type": module_type, "profile": profile}
+        self.save()
+
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        payload = {
+        payload = {"module": dict(self._active_module)}
+        payload.update({
             camera.code: {
                 "serial": self._serials.get(camera, ""),
                 "selected": dict(self._selections.get(camera, {})),
             }
             for camera in CAMERA_TYPES
-        }
+        })
         self.path.write_text(
             json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
