@@ -15,7 +15,7 @@ class AbstractProtocol(ABC):
         """Открывает соединение с устройством."""
 
     @abstractmethod
-    def write_register(self, register: int, value: int) -> None:
+    def write_register(self, register: int, value: int, *, unit_id: int = 1) -> None:
         """Записывает значение в регистр устройства."""
 
     @abstractmethod

@@ -20,6 +20,9 @@ class ModuleSettings:
     ip_address: str = "192.168.1.10"
     port: int = 502
     serial_port: str = "COM1"
+    modbus_address: int = 1
+    serial_baudrate: int = 9600
+    serial_parity: str = "N"
     camera_mappings: dict[str, dict[str, int]] = field(default_factory=dict)
     rejector_enabled: bool = True
     sound_enabled: bool = False
@@ -36,6 +39,9 @@ class ModuleSettings:
             "IpAddress": self.ip_address,
             "Port": self.port,
             "SerialPort": self.serial_port,
+            "ModbusAddress": self.modbus_address,
+            "SerialBaudrate": self.serial_baudrate,
+            "SerialParity": self.serial_parity,
             "CameraMappings": self.camera_mappings,
             "Rejector": {
                 "DistanceTicks": self.rejector_distance_ticks,
@@ -63,13 +69,20 @@ class ModuleSettings:
         rejector = data.get("Rejector", {})
         if not isinstance(rejector, Mapping):
             rejector = {}
+        module_type = str(data.get("ModuleType") or "Овен ПР-205")
+        default_baudrate, default_parity = (
+            (19200, "E") if "PROMPOWER" in module_type.upper() else (9600, "N")
+        )
         return cls(
             name=str(data.get("Name") or "Профиль 1"),
-            module_type=str(data.get("ModuleType") or "Овен ПР-205"),
+            module_type=module_type,
             connection_type=str(data.get("ConnectionType") or "TCP"),
             ip_address=str(data.get("IpAddress") or "192.168.1.10"),
             port=max(1, min(65535, _int(data.get("Port"), 502))),
             serial_port=str(data.get("SerialPort") or "COM1"),
+            modbus_address=max(0, min(247, _int(data.get("ModbusAddress"), 1))),
+            serial_baudrate=max(300, min(921600, _int(data.get("SerialBaudrate"), default_baudrate))),
+            serial_parity=_parity(data.get("SerialParity") or default_parity),
             camera_mappings=camera_mappings,
             rejector_enabled=_bool(rejector.get("Enabled"), True),
             sound_enabled=_bool(data.get("SoundEnabled"), False),
@@ -142,3 +155,8 @@ def _bool(value: Any, default: bool) -> bool:
         if lowered in {"false", "0", "no", "off", "нет"}:
             return False
     return default
+
+
+def _parity(value: Any) -> str:
+    value = str(value or "N").upper()
+    return value if value in {"N", "E", "O"} else "N"

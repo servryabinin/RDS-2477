@@ -37,7 +37,13 @@ class AbstractModule(ABC):
         else:
             if not profile.serial_port.strip():
                 raise ValueError("Укажите COM-порт для выбранного соединения")
-            options.update(port=profile.serial_port)
+            options.update(
+                port=profile.serial_port,
+                baudrate=profile.serial_baudrate,
+                bytesize=8,
+                parity=profile.serial_parity,
+                stopbits=1,
+            )
         protocol.connect(**options)
         self.settings = profile
         self.protocol = protocol
@@ -49,3 +55,53 @@ class AbstractModule(ABC):
         self.connected = False
         if protocol is not None:
             protocol.disconnect()
+
+    def write_register(self, register: int, value: int) -> None:
+        """Записывает holding-регистр через выбранный Modbus-транспорт."""
+        if not self.connected or self.protocol is None:
+            raise ConnectionError("Модуль не подключён")
+        if self.settings is None:
+            raise RuntimeError("Профиль модуля не применён")
+        self.protocol.write_register(
+            register, value, unit_id=self.settings.modbus_address
+        )
+
+    def write_camera_quality(self, camera: str, value: int | bool) -> None:
+        """Передаёт значение качества по регистру, заданному для камеры."""
+        if self.settings is None:
+            raise RuntimeError("Профиль модуля не применён")
+        mapping = self.settings.camera_mappings.get(camera)
+        if mapping is None:
+            raise KeyError(f"Для камеры «{camera}» не задан регистр")
+        self.write_register(mapping["Register"], int(value))
+
+    def write_camera_distance(self, camera: str) -> None:
+        """Записывает заданную в профиле дистанцию конкретной камеры."""
+        if self.settings is None:
+            raise RuntimeError("Профиль модуля не применён")
+        mapping = self.settings.camera_mappings.get(camera)
+        if mapping is None:
+            raise KeyError(f"Для камеры «{camera}» не задан регистр")
+        self.write_register(mapping["Register"], mapping["DistanceTicks"])
+
+    def write_rejector_distance(self) -> None:
+        if self.settings is None:
+            raise RuntimeError("Профиль модуля не применён")
+        self.write_register(
+            self.settings.rejector_register, self.settings.rejector_distance_ticks
+        )
+
+    def set_rejector_enabled(self, enabled: bool) -> None:
+        if self.settings is None:
+            raise RuntimeError("Профиль модуля не применён")
+        self.write_register(
+            self.settings.rejector_enabled_register,
+            int(enabled),
+        )
+
+    def set_sound_enabled(self, enabled: bool) -> None:
+        if self.settings is None:
+            raise RuntimeError("Профиль модуля не применён")
+        self.write_register(
+            self.settings.sound_enabled_register, int(enabled)
+        )

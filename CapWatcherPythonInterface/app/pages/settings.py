@@ -766,6 +766,24 @@ class SettingsPage(QWidget):
         serial_row.addWidget(self.module_serial_edit, 1)
         connection_content.addLayout(serial_row)
 
+        modbus_row = QHBoxLayout()
+        modbus_row.setSpacing(em(0.4))
+        modbus_row.addWidget(QLabel("Адрес Modbus (Unit ID):"))
+        self.module_modbus_address_spin = spin(1, 1, 247)
+        modbus_row.addWidget(self.module_modbus_address_spin, 1)
+        connection_content.addLayout(modbus_row)
+
+        serial_settings_row = QHBoxLayout()
+        serial_settings_row.setSpacing(em(0.4))
+        self.module_serial_settings_label = QLabel("Скорость / чётность:")
+        serial_settings_row.addWidget(self.module_serial_settings_label)
+        self.module_serial_baudrate_spin = spin(9600, 300, 921600)
+        serial_settings_row.addWidget(self.module_serial_baudrate_spin, 1)
+        self.module_serial_parity_combo = combo(["N", "E", "O"])
+        self.module_serial_parity_combo.setObjectName("WhiteCombo")
+        serial_settings_row.addWidget(self.module_serial_parity_combo)
+        connection_content.addLayout(serial_settings_row)
+
         self.connect_button = button("Подключиться")
         self.connect_button.clicked.connect(self._toggle_module)
         self.module_state = muted("Не подключён")
@@ -865,6 +883,9 @@ class SettingsPage(QWidget):
             widget.setEnabled(show_network)
         self.module_serial_label.setEnabled(show_serial)
         self.module_serial_edit.setEnabled(show_serial)
+        self.module_serial_settings_label.setEnabled(show_serial)
+        self.module_serial_baudrate_spin.setEnabled(show_serial)
+        self.module_serial_parity_combo.setEnabled(show_serial)
 
     def _on_module_type_changed(self, *_args) -> None:
         self._refresh_module_profiles()
@@ -888,7 +909,14 @@ class SettingsPage(QWidget):
         else:
             self._load_module_settings(
                 ModuleSettings(
-                    name=current_name or "Профиль 1", module_type=module_type
+                    name=current_name or "Профиль 1",
+                    module_type=module_type,
+                    serial_baudrate=(
+                        19200 if "PROMPOWER" in module_type.upper() else 9600
+                    ),
+                    serial_parity=(
+                        "E" if "PROMPOWER" in module_type.upper() else "N"
+                    ),
                 )
             )
 
@@ -927,6 +955,9 @@ class SettingsPage(QWidget):
         self.module_ip_edit.setText(settings.ip_address)
         self.module_port_spin.setValue(settings.port)
         self.module_serial_edit.setText(settings.serial_port)
+        self.module_modbus_address_spin.setValue(settings.modbus_address)
+        self.module_serial_baudrate_spin.setValue(settings.serial_baudrate)
+        self.module_serial_parity_combo.setCurrentText(settings.serial_parity)
         for key, widgets in self.module_camera_values.items():
             values = settings.camera_mappings.get(key, {})
             default_distance = (
@@ -965,6 +996,9 @@ class SettingsPage(QWidget):
             ip_address=self.module_ip_edit.text().strip(),
             port=self.module_port_spin.value(),
             serial_port=self.module_serial_edit.text().strip(),
+            modbus_address=self.module_modbus_address_spin.value(),
+            serial_baudrate=self.module_serial_baudrate_spin.value(),
+            serial_parity=self.module_serial_parity_combo.currentText(),
             camera_mappings=camera_mappings,
             rejector_enabled=self.module_rejector_enabled.isChecked(),
             sound_enabled=self.module_sound_enabled.isChecked(),
