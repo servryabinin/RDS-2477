@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
+    QScrollArea,
     QWidget,
 )
 
@@ -682,6 +683,10 @@ class SettingsPage(QWidget):
     # ------------------------------------------------------------------
     def _build_module_panel(self) -> SectionPanel:
         panel = SectionPanel("Настройка параметров модуля")
+        content = QWidget()
+        content_layout = QVBoxLayout(content)
+        content_layout.setContentsMargins(0, 0, 0, 0)
+        content_layout.setSpacing(em(0.45))
 
         profile_panel = SectionPanel("Профиль модуля")
         profile_host = QFrame()
@@ -718,7 +723,7 @@ class SettingsPage(QWidget):
         name_row.addWidget(open_button)
         profile_content.addLayout(name_row)
         profile_panel.body.addWidget(profile_host)
-        panel.body.addWidget(profile_panel)
+        content_layout.addWidget(profile_panel)
 
         connection_panel = SectionPanel("Подключение")
         connection_host = QFrame()
@@ -769,7 +774,7 @@ class SettingsPage(QWidget):
         connection_header.layout().addWidget(self.module_state)
 
         connection_panel.body.addWidget(connection_host)
-        panel.body.addWidget(connection_panel)
+        content_layout.addWidget(connection_panel)
 
         self.module_table = QTableWidget(9, 3)
         self.module_table.setObjectName("ParametersTable")
@@ -825,11 +830,18 @@ class SettingsPage(QWidget):
                     self.module_sound_enabled = state
                     self.module_boolean_registers["Звуковой сигнал вкл/выкл"] = register
 
-        panel.body.addWidget(self.module_table, 1)
+        content_layout.addWidget(self.module_table, 1)
         self.apply_module_button = button("Применить", "dark")
         self.apply_module_button.setMinimumHeight(em(1.9))
         self.apply_module_button.clicked.connect(self._apply_module_settings)
-        panel.body.addWidget(self.apply_module_button)
+        content_layout.addWidget(self.apply_module_button)
+        scroll_area = QScrollArea()
+        scroll_area.setWidgetResizable(True)
+        scroll_area.setFrameShape(QFrame.Shape.NoFrame)
+        scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll_area.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        scroll_area.setWidget(content)
+        panel.body.addWidget(scroll_area, 1)
         self._refresh_module_profiles()
         self._update_module_connection_fields()
         return panel

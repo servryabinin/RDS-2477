@@ -39,16 +39,6 @@ from .quick_detectors import QuickDetectorSetup
 
 CAMERAS = [camera.label for camera in CAMERA_TYPES]
 
-# Верхние камеры смотрят на крышку сверху, боковые — сбоку.
-CAMERA_IMAGES = [
-    "bottom.jpg",
-    "bottom.jpg",
-    "front.jpg",
-    "front.jpg",
-    "front.jpg",
-    "front.jpg",
-]
-
 STATUS_ROWS = [
     (camera.label, ConnectionStatus.DISCONNECTED.value, StreamState.STOPPED.value)
     for camera in CAMERA_TYPES
@@ -192,12 +182,8 @@ class HomePage(QWidget):
         camera_grid.setVerticalSpacing(em(0.45))
 
         self.tiles: list[CameraTile] = []
-        for index, (camera, image_name) in enumerate(
-            zip(CAMERA_TYPES, CAMERA_IMAGES)
-        ):
-            tile = CameraTile(
-                camera, image_name, self.cameras.config.serial_for(camera)
-            )
+        for index, camera in enumerate(CAMERA_TYPES):
+            tile = CameraTile(camera, self.cameras.config.serial_for(camera))
             tile.streamChanged.connect(
                 lambda enabled, row=index: self._on_stream_changed(row, enabled)
             )

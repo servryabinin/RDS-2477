@@ -326,7 +326,6 @@ class CameraTile(QFrame):
     def __init__(
         self,
         camera: CameraType,
-        image_name: str,
         serial_number: str = "",
         parent=None,
     ) -> None:
@@ -346,7 +345,7 @@ class CameraTile(QFrame):
         title_label.setToolTip(serial_number or "Серийный номер не задан")
         layout.addWidget(title_label)
 
-        self.image = AspectImage(load_pixmap(image_name))
+        self.image = AspectImage()
         layout.addWidget(self.image, 1)
 
         footer = QHBoxLayout()
