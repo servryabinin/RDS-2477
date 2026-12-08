@@ -32,6 +32,7 @@ class ImageSavingService:
         self.base_directory = DEFAULT_BASE_DIRECTORY
         self.rotation_hours = 6
         self.camera_rules = self._default_rules()
+        self.general_rules = {"OK": False, "NG": True}
         self._session_directory: Path | None = None
         self._session_started: datetime | None = None
         self._next_rotation: datetime | None = None
@@ -70,6 +71,12 @@ class ImageSavingService:
                         "NG": bool(raw.get("NG", rules[camera.code]["NG"])),
                     }
             self.camera_rules = rules
+        raw_general = data.get("General", {})
+        if isinstance(raw_general, dict):
+            self.general_rules = {
+                "OK": bool(raw_general.get("OK", False)),
+                "NG": bool(raw_general.get("NG", True)),
+            }
 
     def configure(
         self,
@@ -77,6 +84,7 @@ class ImageSavingService:
         base_directory: str | Path,
         rotation_hours: int,
         camera_rules: dict[str, dict[str, bool]],
+        general_rules: dict[str, bool],
     ) -> None:
         root = Path(base_directory).expanduser()
         if not root.is_absolute():
@@ -96,6 +104,10 @@ class ImageSavingService:
             self.base_directory = root
             self.rotation_hours = hours
             self.camera_rules = rules
+            self.general_rules = {
+                "OK": bool(general_rules.get("OK", False)),
+                "NG": bool(general_rules.get("NG", False)),
+            }
             if rotate:
                 self._session_directory = None
                 self._session_started = None
@@ -111,6 +123,7 @@ class ImageSavingService:
             "BaseDirectory": str(self.base_directory),
             "RotationHours": self.rotation_hours,
             "Cameras": self.camera_rules,
+            "General": self.general_rules,
         }
 
     def ensure_base_directory(self) -> Path:
@@ -141,7 +154,11 @@ class ImageSavingService:
         if not isinstance(image, np.ndarray) or image.size == 0:
             raise ValueError("Нельзя сохранить пустой кадр")
         with self._lock:
-            if category != "Duplicate" and not self.camera_rules[camera.code][category]:
+            save_general = category == "Duplicate" or self.general_rules[category]
+            save_camera = (
+                category == "Duplicate" or self.camera_rules[camera.code][category]
+            )
+            if not save_general and not save_camera:
                 return []
             now = captured_at or datetime.now()
             session = self._ensure_session(now)
@@ -150,10 +167,11 @@ class ImageSavingService:
                 f"{now:%Y%m%d_%H%M%S_%f}_{camera.code}_"
                 f"{self._sequence:06d}_{category}.jpg"
             )
-            destinations = [
-                session / "General" / category / filename,
-                session / camera.code / category / filename,
-            ]
+            destinations = []
+            if save_general:
+                destinations.append(session / "General" / category / filename)
+            if save_camera:
+                destinations.append(session / camera.code / category / filename)
             saved: list[Path] = []
             for path in destinations:
                 path.parent.mkdir(parents=True, exist_ok=True)

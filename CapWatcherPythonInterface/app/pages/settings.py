@@ -81,6 +81,7 @@ class SettingsPage(QWidget):
         self._preview_on = False
         self.image_saving_service = image_saving_service or ImageSavingService()
         self._image_save_checks: dict[tuple[str, str], object] = {}
+        self._image_save_general_checks: dict[str, object] = {}
 
         self.camera_settings_repo = CameraSettingsRepository()
         self.camera_settings_repo.ensure()
@@ -1163,12 +1164,11 @@ class SettingsPage(QWidget):
     # ------------------------------------------------------------------
     def _build_save_panel(self) -> SectionPanel:
         panel = SectionPanel("Сохранение изображений")
-        self.image_save_table = QTableWidget(2, len(CAMERA_TYPES) + 1)
+        self.image_save_table = QTableWidget(2, len(CAMERA_TYPES) + 2)
         self.image_save_table.setObjectName("ParametersTable")
         self.image_save_table.setHorizontalHeaderLabels(
-            ["Результат", *(camera.label for camera in CAMERA_TYPES)]
+            ["Результат", "Общие", *(camera.label for camera in CAMERA_TYPES)]
         )
-        self.image_save_table.setVerticalHeaderLabels(["OK", "NG"])
         self.image_save_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.image_save_table.setSelectionMode(
             QTableWidget.SelectionMode.NoSelection
@@ -1181,21 +1181,34 @@ class SettingsPage(QWidget):
         )
         self.image_save_table.verticalHeader().setVisible(False)
         header = self.image_save_table.horizontalHeader()
-        header.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
+        header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        header.setStretchLastSection(True)
         header.setHighlightSections(False)
         self.image_save_table.setColumnWidth(0, em(5.5))
-        for column in range(1, len(CAMERA_TYPES) + 1):
+        self.image_save_table.setColumnWidth(1, em(7))
+        for column in range(2, len(CAMERA_TYPES) + 2):
             self.image_save_table.setColumnWidth(column, em(9.5))
+        self.image_save_table.setMinimumWidth(
+            em(5.5) + em(7) + len(CAMERA_TYPES) * em(9.5)
+        )
+        self.image_save_table.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding
+        )
+        self.image_save_table.verticalHeader().setSectionResizeMode(
+            QHeaderView.ResizeMode.Stretch
+        )
         for row in range(2):
             self.image_save_table.setRowHeight(row, em(1.7))
-        self.image_save_table.setFixedWidth(
-            header.length() + self.image_save_table.verticalHeader().width()
-            + 2 * self.image_save_table.frameWidth()
-        )
 
         for row, category in enumerate(("OK", "NG")):
             self.image_save_table.setItem(row, 0, QTableWidgetItem(category))
-            for column, camera in enumerate(CAMERA_TYPES, start=1):
+            general_check = checkbox(
+                "", self.image_saving_service.general_rules[category]
+            )
+            self._image_save_general_checks[category] = general_check
+            self.image_save_table.setCellWidget(row, 1, general_check)
+            general_check.toggled.connect(self._save_image_saving_settings)
+            for column, camera in enumerate(CAMERA_TYPES, start=2):
                 check = checkbox(
                     "", self.image_saving_service.camera_rules[camera.code][category]
                 )
@@ -1204,7 +1217,7 @@ class SettingsPage(QWidget):
                 check.toggled.connect(self._save_image_saving_settings)
 
         table_scroll = QScrollArea()
-        table_scroll.setWidgetResizable(False)
+        table_scroll.setWidgetResizable(True)
         table_scroll.setFrameShape(QFrame.Shape.NoFrame)
         table_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         table_scroll.setHorizontalScrollBarPolicy(
@@ -1252,6 +1265,12 @@ class SettingsPage(QWidget):
                         for category in ("OK", "NG")
                     }
                     for camera in CAMERA_TYPES
+                },
+                general_rules={
+                    category: self._image_save_general_checks[
+                        category
+                    ].isChecked()
+                    for category in ("OK", "NG")
                 },
             )
         except (OSError, ValueError) as exc:
