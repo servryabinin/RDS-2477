@@ -47,6 +47,7 @@ from ..widgets import (
     PageTopBar,
     SectionPanel,
     StageCard,
+    WheelSafeComboBox,
     button,
     caption,
     combo,
@@ -82,7 +83,7 @@ class RecipesPage(QWidget):
         top = PageTopBar("Настройка рецептов по камерам")
         top.controls.addWidget(QLabel("Камера:"))
 
-        self.camera_combo = QComboBox()
+        self.camera_combo = WheelSafeComboBox()
         self.camera_combo.setObjectName("WhiteCombo")
         for camera in CAMERA_TYPES:
             self.camera_combo.addItem(camera.label, camera)
@@ -91,7 +92,7 @@ class RecipesPage(QWidget):
         top.controls.addWidget(self.camera_combo)
 
         top.controls.addWidget(QLabel("Рецепт:"))
-        self.recipe_combo = QComboBox()
+        self.recipe_combo = WheelSafeComboBox()
         self.recipe_combo.setObjectName("WhiteCombo")
         self.recipe_combo.setMinimumWidth(em(11))
         self.recipe_combo.currentIndexChanged.connect(self._on_recipe_changed)
@@ -186,7 +187,7 @@ class RecipesPage(QWidget):
         type_column = QVBoxLayout()
         type_column.setSpacing(em(0.2))
         type_column.addWidget(caption("Тип крышки"))
-        self.cap_type_combo = QComboBox()
+        self.cap_type_combo = WheelSafeComboBox()
         for cap_type in CAP_TYPE_OPTIONS:
             self.cap_type_combo.addItem(cap_type.label, cap_type)
         self.cap_type_combo.currentIndexChanged.connect(self._sync_cap_type)
@@ -196,7 +197,7 @@ class RecipesPage(QWidget):
         contrast_column = QVBoxLayout()
         contrast_column.setSpacing(em(0.2))
         contrast_column.addWidget(caption("Контрастность"))
-        self.cap_contrast_combo = QComboBox()
+        self.cap_contrast_combo = WheelSafeComboBox()
         for contrast in CAP_CONTRAST_OPTIONS:
             self.cap_contrast_combo.addItem(contrast.label, contrast)
         self.cap_contrast_combo.currentIndexChanged.connect(self._sync_cap_type)

@@ -15,7 +15,7 @@ from ImageProcessing.ContourProcessor import (
 from ImageProcessing.DefectProcessor import CapUnderfillDefectUtils, UnderfillDefectSettings
 
 from ...theme import em
-from ...widgets import dspin, spin
+from ...widgets import WheelSafeComboBox, dspin, spin
 from .common import BaseDefectDialog, DefectStatus, StageTile, set_status, status_label
 
 
@@ -23,10 +23,10 @@ class UnderfillDialog(BaseDefectDialog):
     def __init__(self, settings: UnderfillDefectSettings, **kwargs) -> None:
         self.caps_color = spin(settings.caps_color, 0, 255)
         self.green_threshold = spin(settings.green_threshold, 0, 255)
-        self.cap_type_combo = QComboBox()
+        self.cap_type_combo = WheelSafeComboBox()
         for cap_type in CAP_TYPE_OPTIONS:
             self.cap_type_combo.addItem(cap_type.label, cap_type)
-        self.cap_contrast_combo = QComboBox()
+        self.cap_contrast_combo = WheelSafeComboBox()
         for contrast in CAP_CONTRAST_OPTIONS:
             self.cap_contrast_combo.addItem(contrast.label, contrast)
 

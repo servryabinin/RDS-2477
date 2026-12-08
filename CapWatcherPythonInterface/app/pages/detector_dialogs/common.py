@@ -27,7 +27,7 @@ from Enums import DefectStatus
 
 from ...assets import ASSETS_DIR, AspectImage, pixmap_from_array
 from ...theme import BORDER, MUTED, NG_COLOR, OK_COLOR, em
-from ...widgets import button, caption
+from ...widgets import WheelSafeComboBox, button, caption
 
 ADAPTIVE_THRESHOLD_TYPES = [
     ("MEAN_C", cv2.ADAPTIVE_THRESH_MEAN_C),
@@ -59,7 +59,7 @@ PARAM_ROW_EM = 2.1
 
 
 def enum_combo(options: list[tuple[str, int]], value: int | None = None) -> QComboBox:
-    box = QComboBox()
+    box = WheelSafeComboBox()
     for name, val in options:
         box.addItem(name, val)
     if value is not None:

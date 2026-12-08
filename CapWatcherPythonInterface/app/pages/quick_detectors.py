@@ -26,7 +26,7 @@ from Settings import (
 )
 
 from ..theme import em
-from ..widgets import dspin, spin
+from ..widgets import WheelSafeComboBox, dspin, spin
 
 
 def _param_table(rows: list[tuple[str, QWidget]]) -> QTableWidget:
@@ -97,7 +97,7 @@ class QuickDetectorSetup(QWidget):
         camera_row.setSpacing(em(0.35))
         camera_row.addWidget(QLabel("Камера:"))
 
-        self.camera_combo = QComboBox()
+        self.camera_combo = WheelSafeComboBox()
         self.camera_combo.setObjectName("WhiteCombo")
         for camera in CAMERA_TYPES:
             self.camera_combo.addItem(camera.label, camera)
@@ -112,7 +112,7 @@ class QuickDetectorSetup(QWidget):
         detector_row.setSpacing(em(0.35))
         detector_row.addWidget(QLabel("Детектор:"))
 
-        self.detector_combo = QComboBox()
+        self.detector_combo = WheelSafeComboBox()
         self.detector_combo.setObjectName("WhiteCombo")
         self.detector_combo.setMinimumWidth(em(11))
         self.detector_combo.addItems([d.label for d in DefectType])

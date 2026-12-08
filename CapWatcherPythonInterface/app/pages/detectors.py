@@ -43,7 +43,7 @@ from Settings import (
 
 from ..assets import ASSETS_DIR, AspectImage, pixmap_from_array
 from ..theme import NG_COLOR, OK_COLOR, em
-from ..widgets import PageTopBar, SectionPanel, button, caption
+from ..widgets import PageTopBar, SectionPanel, WheelSafeComboBox, button, caption
 from .detector_dialogs import InclusionDialog, InpaintDialog, ObloyDialog, OvalityDialog, UnderfillDialog
 
 
@@ -71,7 +71,7 @@ class DetectorsPage(QWidget):
         # Top bar
         top = PageTopBar("Настройка детекторов дефектов по камерам")
         top.controls.addWidget(QLabel("Камера:"))
-        self.camera_combo = QComboBox()
+        self.camera_combo = WheelSafeComboBox()
         self.camera_combo.setObjectName("WhiteCombo")
         for camera in CAMERA_TYPES:
             self.camera_combo.addItem(camera.label, camera)
@@ -80,7 +80,7 @@ class DetectorsPage(QWidget):
         top.controls.addWidget(self.camera_combo)
 
         top.controls.addWidget(QLabel("Настройки детектора:"))
-        self.detector_combo = QComboBox()
+        self.detector_combo = WheelSafeComboBox()
         self.detector_combo.setObjectName("WhiteCombo")
         self.detector_combo.setMinimumWidth(em(11))
         self.detector_combo.currentIndexChanged.connect(self._on_detector_changed)

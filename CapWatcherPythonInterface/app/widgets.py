@@ -39,6 +39,27 @@ from .theme import ACCENT, MUTED, OK_COLOR, em
 # ---------------------------------------------------------------------------
 # Мелкие помощники
 # ---------------------------------------------------------------------------
+class WheelSafeComboBox(QComboBox):
+    """Выпадающий список, который не меняется от прокрутки колеса."""
+
+    def wheelEvent(self, event) -> None:  # noqa: N802 (Qt API)
+        event.ignore()
+
+
+class WheelSafeSpinBox(QSpinBox):
+    """Числовое поле, которое не меняется от прокрутки колеса."""
+
+    def wheelEvent(self, event) -> None:  # noqa: N802 (Qt API)
+        event.ignore()
+
+
+class WheelSafeDoubleSpinBox(QDoubleSpinBox):
+    """Дробное числовое поле без прокрутки значения колесом."""
+
+    def wheelEvent(self, event) -> None:  # noqa: N802 (Qt API)
+        event.ignore()
+
+
 def restyle(widget: QWidget) -> None:
     """Переприменяет QSS после смены objectName."""
     widget.style().unpolish(widget)
@@ -74,14 +95,14 @@ def button(text: str, kind: str = "accent") -> QPushButton:
 
 
 def combo(items: list[str], current: int = 0) -> QComboBox:
-    box = QComboBox()
+    box = WheelSafeComboBox()
     box.addItems(items)
     box.setCurrentIndex(min(current, len(items) - 1))
     return box
 
 
 def spin(value: int = 0, minimum: int = 0, maximum: int = 65535) -> QSpinBox:
-    box = QSpinBox()
+    box = WheelSafeSpinBox()
     box.setRange(minimum, maximum)
     box.setValue(value)
     box.setAlignment(Qt.AlignmentFlag.AlignLeft)
@@ -90,7 +111,7 @@ def spin(value: int = 0, minimum: int = 0, maximum: int = 65535) -> QSpinBox:
 
 def dspin(value: float, minimum: float = 0.0, maximum: float = 1000.0,
           decimals: int = 3, step: float = 0.01) -> QDoubleSpinBox:
-    box = QDoubleSpinBox()
+    box = WheelSafeDoubleSpinBox()
     box.setRange(minimum, maximum)
     box.setDecimals(decimals)
     box.setSingleStep(step)
@@ -850,7 +871,7 @@ class AssignmentsPanel(QWidget):
         return self._make_combo([])
 
     def _make_combo(self, options: list[str]) -> QComboBox:
-        box = QComboBox()
+        box = WheelSafeComboBox()
         box.addItems(options)
         box.setMaximumHeight(em(1.8))
         return box

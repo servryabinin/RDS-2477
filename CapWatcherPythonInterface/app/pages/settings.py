@@ -1,10 +1,10 @@
 """Вкладка «Настройки камер и модуля»."""
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal, QUrl
+from PySide6.QtCore import Qt, QTimer, Signal, QUrl
 from PySide6.QtGui import QColor, QDesktopServices
 from PySide6.QtWidgets import (
-    QComboBox,
+    QFrame,
     QHBoxLayout,
     QHeaderView,
     QLabel,
@@ -37,6 +37,7 @@ from ..theme import ACCENT, em
 from ..widgets import (
     SectionPanel,
     PageTopBar,
+    WheelSafeComboBox,
     button,
     caption,
     checkbox,
@@ -175,7 +176,7 @@ class SettingsPage(QWidget):
         panel = PageTopBar("Настройка параметров камеры")
         row = panel.controls
         row.addWidget(QLabel("Камера:"))
-        self.camera_combo = QComboBox()
+        self.camera_combo = WheelSafeComboBox()
         self.camera_combo.setObjectName("WhiteCombo")
         for camera in CAMERA_TYPES:
             self.camera_combo.addItem(camera.label, camera)
@@ -184,7 +185,7 @@ class SettingsPage(QWidget):
         row.addWidget(self.camera_combo)
 
         row.addWidget(QLabel("Настройки:"))
-        self.settings_combo = QComboBox()
+        self.settings_combo = WheelSafeComboBox()
         self.settings_combo.setObjectName("WhiteCombo")
         self.settings_combo.setMinimumWidth(em(13))
         self.settings_combo.currentIndexChanged.connect(
@@ -269,7 +270,7 @@ class SettingsPage(QWidget):
         if self._camera_is_busy(camera):
             self._close_session()
             self._clear_parameters()
-            QMessageBox.warning(self, "Параметры камеры", "Камера занята на «Главной» странице: выключите поток или анализ.")
+            QTimer.singleShot(100, self._show_camera_busy_warning)
             return
         if self._session is not None and self._session_camera == camera:
             return
@@ -300,6 +301,15 @@ class SettingsPage(QWidget):
         self._update_preview_button(False, enabled_button=False)
         self._refresh_settings_combo()
         worker.start()
+
+    def _show_camera_busy_warning(self) -> None:
+        if not self._visible or not self.isVisible():
+            return
+        QMessageBox.warning(
+            self,
+            "Параметры камеры",
+            "Камера занята на «Главной» странице: выключите поток или анализ.",
+        )
 
     def _close_session(self) -> None:
         camera = self._session_camera
@@ -674,7 +684,7 @@ class SettingsPage(QWidget):
         panel = SectionPanel("Настройка параметров модуля")
 
         profile_panel = SectionPanel("Профиль модуля")
-        profile_host = QWidget()
+        profile_host = QFrame()
         profile_host.setObjectName("TopBar")
         profile_content = QVBoxLayout(profile_host)
         profile_content.setContentsMargins(em(0.6), em(0.4), em(0.6), em(0.4))
@@ -686,7 +696,7 @@ class SettingsPage(QWidget):
         self.module_type_combo.currentTextChanged.connect(self._on_module_type_changed)
         profile_row.addWidget(self.module_type_combo, 1)
         profile_row.addWidget(QLabel("Настройки:"))
-        self.module_profile_combo = QComboBox()
+        self.module_profile_combo = WheelSafeComboBox()
         self.module_profile_combo.setObjectName("WhiteCombo")
         self.module_profile_combo.currentIndexChanged.connect(
             self._on_module_profile_selected
@@ -710,7 +720,7 @@ class SettingsPage(QWidget):
         panel.body.addWidget(profile_panel)
 
         connection_panel = SectionPanel("Подключение")
-        connection_host = QWidget()
+        connection_host = QFrame()
         connection_host.setObjectName("TopBar")
         connection_content = QVBoxLayout(connection_host)
         connection_content.setContentsMargins(em(0.6), em(0.4), em(0.6), em(0.4))
@@ -741,14 +751,12 @@ class SettingsPage(QWidget):
         port_row.addWidget(self.module_port_spin, 1)
         connection_content.addLayout(port_row)
 
-        action_row = QHBoxLayout()
-        action_row.addStretch(1)
         self.connect_button = button("Подключиться")
         self.connect_button.clicked.connect(self._toggle_module)
-        action_row.addWidget(self.connect_button)
         self.module_state = muted("Не подключён")
-        action_row.addWidget(self.module_state)
-        connection_content.addLayout(action_row)
+        connection_header = connection_panel.layout().itemAt(0).widget()
+        connection_header.layout().addWidget(self.connect_button)
+        connection_header.layout().addWidget(self.module_state)
 
         connection_panel.body.addWidget(connection_host)
         panel.body.addWidget(connection_panel)
@@ -762,7 +770,7 @@ class SettingsPage(QWidget):
         self.module_table.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
         self.module_table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.module_table.setAlternatingRowColors(True)
-        self.module_table.setShowGrid(True)
+        self.module_table.setShowGrid(False)
         self.module_table.setMinimumHeight(em(20))
         self.module_table.setSizePolicy(
             QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding
@@ -829,9 +837,8 @@ class SettingsPage(QWidget):
         ):
             widget.setEnabled(show_network)
 
-    def _on_module_type_changed(self, module_type: str) -> None:
+    def _on_module_type_changed(self, *_args) -> None:
         self._refresh_module_profiles()
-        self.moduleTypeChanged.emit(module_type)
         self._persist_module_selection()
 
     def _refresh_module_profiles(self, *_args, select_name: str | None = None) -> None:
@@ -956,6 +963,7 @@ class SettingsPage(QWidget):
             )
             return
         self.active_module = module
+        self.moduleTypeChanged.emit(settings.module_type)
         if self._home is not None:
             self._home.set_active_module(module)
             if persist:
