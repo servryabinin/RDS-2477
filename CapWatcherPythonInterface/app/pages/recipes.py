@@ -65,6 +65,8 @@ class RecipesPage(QWidget):
         self._morph_size2 = 3
         self._last_dir = str(ASSETS_DIR)
         self._home = None
+        self._camera_manager = None
+        self._camera_request = None
         self.recipes = RecipeSettingsRepository()
         self.recipes.ensure()
         self._save_flow = SettingsSaveFlow(RECIPE_SETTINGS_KIND)
@@ -142,6 +144,11 @@ class RecipesPage(QWidget):
     def set_home(self, home) -> None:
         self._home = home
 
+    def set_camera_manager(self, camera_manager) -> None:
+        self._camera_manager = camera_manager
+        if camera_manager is not None:
+            camera_manager.frameGrabbed.connect(self._on_camera_frame)
+
     # ------------------------------------------------------------------
     # Левая колонка
     # ------------------------------------------------------------------
@@ -157,7 +164,9 @@ class RecipesPage(QWidget):
         load_button = button("Загрузить из папки")
         load_button.clicked.connect(self._load_from_folder)
         load_row.addWidget(load_button, 1)
-        load_row.addWidget(button("Загрузить с камеры"), 1)
+        self.load_camera_button = button("Загрузить с камеры")
+        self.load_camera_button.clicked.connect(self._load_from_camera)
+        load_row.addWidget(self.load_camera_button, 1)
         panel.body.addLayout(load_row)
 
         panel.body.addWidget(self._build_cap_type_panel())
@@ -409,6 +418,38 @@ class RecipesPage(QWidget):
 
         self.source_bgr = image
         self._last_dir = str(Path(path).parent)
+        self.source_preview.setSourcePixmap(pixmap_from_array(image))
+        self.recompute_all()
+
+    def _load_from_camera(self) -> None:
+        if self._camera_manager is None:
+            QMessageBox.warning(
+                self,
+                "Загрузка с камеры",
+                "Управление камерами недоступно.",
+            )
+            return
+        self._camera_request = self._current_camera()
+        self.load_camera_button.setEnabled(False)
+        self.load_camera_button.setText("Загрузка…")
+        self._camera_manager.grab_frame(self._camera_request)
+
+    def _on_camera_frame(self, camera, image, message: str) -> None:
+        if self._camera_request is None or camera != self._camera_request:
+            return
+        self._camera_request = None
+        self.load_camera_button.setEnabled(True)
+        self.load_camera_button.setText("Загрузить с камеры")
+
+        if image is None:
+            QMessageBox.warning(
+                self,
+                "Загрузка с камеры",
+                message or "Не удалось получить кадр с камеры.",
+            )
+            return
+
+        self.source_bgr = image
         self.source_preview.setSourcePixmap(pixmap_from_array(image))
         self.recompute_all()
 

@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from PySide6.QtCore import QObject, QThread, Signal
+from PySide6.QtCore import QObject, QThread, QTimer, Signal
 
 from Enums import CAMERA_TYPES, CameraType, ConnectionStatus, StreamState
 from Settings.local_config import LocalConfig
@@ -195,6 +195,64 @@ def _frame_to_bgr(camera: Any, frame: Any) -> np.ndarray | None:
         return None
 
 
+def _capture_single_frame(
+    device_info: Any, timeout_ms: int = 3000
+) -> tuple[np.ndarray | None, str]:
+    """Открывает камеру, получает один кадр и закрывает её."""
+    if not MVS_AVAILABLE:
+        return None, "MVS SDK не установлен"
+
+    camera = MvCamera()
+    handle_created = False
+    device_opened = False
+    grabbing = False
+    try:
+        ret = camera.MV_CC_CreateHandle(device_info)
+        if ret != _MV_OK:
+            return None, f"Не удалось создать handle камеры (0x{ret:x})"
+        handle_created = True
+
+        ret = camera.MV_CC_OpenDevice()
+        if ret != _MV_OK:
+            return None, f"Не удалось открыть камеру (0x{ret:x})"
+        device_opened = True
+
+        ret = camera.MV_CC_StartGrabbing()
+        if ret != _MV_OK:
+            return None, f"Не удалось запустить поток (0x{ret:x})"
+        grabbing = True
+
+        frame = MV_FRAME_OUT()
+        ret = camera.MV_CC_GetImageBuffer(frame, timeout_ms)
+        if ret != _MV_OK:
+            return None, f"Камера не отдала кадр (0x{ret:x})"
+        try:
+            image = _frame_to_bgr(camera, frame)
+        finally:
+            camera.MV_CC_FreeImageBuffer(frame)
+        if image is None:
+            return None, "Не удалось преобразовать кадр камеры"
+        return image, ""
+    except Exception as exc:  # noqa: BLE001
+        return None, f"Ошибка работы с камерой: {exc}"
+    finally:
+        if grabbing:
+            try:
+                camera.MV_CC_StopGrabbing()
+            except Exception:  # noqa: BLE001
+                pass
+        if device_opened:
+            try:
+                camera.MV_CC_CloseDevice()
+            except Exception:  # noqa: BLE001
+                pass
+        if handle_created:
+            try:
+                camera.MV_CC_DestroyHandle()
+            except Exception:  # noqa: BLE001
+                pass
+
+
 # ---------------------------------------------------------------------------
 # Поток получения кадров одной камеры
 # ---------------------------------------------------------------------------
@@ -286,6 +344,21 @@ class CameraWorker(QThread):
                     pass
 
 
+class FrameGrabWorker(QThread):
+    """Одноразовый захват кадра с камеры, которая не стримит."""
+
+    grabbed = Signal(object, object, str)  # CameraType, np.ndarray | None, сообщение
+
+    def __init__(self, camera: CameraType, device_info: Any, parent=None) -> None:
+        super().__init__(parent)
+        self._camera = camera
+        self._device_info = device_info
+
+    def run(self) -> None:  # noqa: D401 (метод Qt)
+        image, message = _capture_single_frame(self._device_info)
+        self.grabbed.emit(self._camera, image, message)
+
+
 # ---------------------------------------------------------------------------
 # Менеджер камер
 # ---------------------------------------------------------------------------
@@ -293,6 +366,7 @@ class CameraManager(QObject):
     """Сопоставляет камеры из local_config.json с устройствами и потоками."""
 
     frameReady = Signal(object, object)          # CameraType, np.ndarray (BGR/gray)
+    frameGrabbed = Signal(object, object, str)   # CameraType, np.ndarray | None, сообщение
     connectionChanged = Signal(object, object)   # CameraType, ConnectionStatus
     streamStarted = Signal(object)               # CameraType
     streamFailed = Signal(object, str)           # CameraType, сообщение
@@ -305,7 +379,11 @@ class CameraManager(QObject):
             camera: ConnectionStatus.DISCONNECTED for camera in CAMERA_TYPES
         }
         self._workers: dict[CameraType, CameraWorker] = {}
+        self._grab_workers: dict[CameraType, FrameGrabWorker] = {}
+        self._latest_frames: dict[CameraType, np.ndarray] = {}
+        self._pending_grabs: set[CameraType] = set()
         self._sdk_initialized = False
+        self.frameReady.connect(self._store_latest_frame)
 
     # ------------------------------------------------------------------
     # Подключение
@@ -357,6 +435,67 @@ class CameraManager(QObject):
         )
 
     # ------------------------------------------------------------------
+    # Захват одного кадра
+    # ------------------------------------------------------------------
+    def latest_frame(self, camera: CameraType) -> np.ndarray | None:
+        """Последний кадр стрима (копия) или None, если кадров ещё не было."""
+        frame = self._latest_frames.get(camera)
+        return None if frame is None else frame.copy()
+
+    def grab_frame(self, camera: CameraType) -> None:
+        """Запрашивает один кадр; результат придёт сигналом frameGrabbed."""
+        if camera in self._grab_workers or camera in self._pending_grabs:
+            return
+
+        if not self.is_connected(camera):
+            self.frameGrabbed.emit(camera, None, "Камера не подключена")
+            return
+
+        if self.is_streaming(camera):
+            frame = self.latest_frame(camera)
+            if frame is not None:
+                self.frameGrabbed.emit(camera, frame, "")
+                return
+            # Поток уже идёт, но первый кадр ещё не дошёл — дождёмся его.
+            self._pending_grabs.add(camera)
+            QTimer.singleShot(
+                5000, lambda camera=camera: self._finish_pending_grab(camera)
+            )
+            return
+
+        worker = FrameGrabWorker(camera, self._devices[camera], self)
+        worker.grabbed.connect(self._on_frame_grabbed)
+        worker.finished.connect(
+            lambda camera=camera: self._on_grab_finished(camera)
+        )
+        self._grab_workers[camera] = worker
+        worker.start()
+
+    def _store_latest_frame(self, camera: CameraType, image: np.ndarray) -> None:
+        self._latest_frames[camera] = image.copy()
+        if camera in self._pending_grabs:
+            self._pending_grabs.discard(camera)
+            self.frameGrabbed.emit(camera, image.copy(), "")
+
+    def _on_frame_grabbed(
+        self, camera: CameraType, image: np.ndarray | None, message: str
+    ) -> None:
+        self.frameGrabbed.emit(camera, image, message)
+
+    def _finish_pending_grab(self, camera: CameraType) -> None:
+        if camera not in self._pending_grabs:
+            return
+        self._pending_grabs.discard(camera)
+        self.frameGrabbed.emit(
+            camera, None, "Камера не успела передать кадр"
+        )
+
+    def _on_grab_finished(self, camera: CameraType) -> None:
+        worker = self._grab_workers.pop(camera, None)
+        if worker is not None:
+            worker.deleteLater()
+
+    # ------------------------------------------------------------------
     # Потоки
     # ------------------------------------------------------------------
     def is_streaming(self, camera: CameraType) -> bool:
@@ -394,6 +533,7 @@ class CameraManager(QObject):
             worker.terminate()
             worker.wait(1000)
         worker.deleteLater()
+        self._latest_frames.pop(camera, None)
 
     def stop_all(self) -> None:
         for camera in list(self._workers):
@@ -402,6 +542,13 @@ class CameraManager(QObject):
     def shutdown(self) -> None:
         """Останавливает все потоки и освобождает MVS SDK."""
         self.stop_all()
+        for camera in list(self._grab_workers):
+            worker = self._grab_workers.pop(camera)
+            if not worker.wait(3000):
+                worker.terminate()
+                worker.wait(1000)
+            worker.deleteLater()
+        self._pending_grabs.clear()
         if MVS_AVAILABLE and self._sdk_initialized:
             try:
                 MvCamera.MV_CC_Finalize()
@@ -414,6 +561,7 @@ class CameraManager(QObject):
     # ------------------------------------------------------------------
     def _on_worker_failed(self, camera: CameraType, message: str) -> None:
         # Камера могла физически отключиться — обновляем статусы.
+        self._latest_frames.pop(camera, None)
         self.refresh()
         self.streamFailed.emit(camera, message)
 
@@ -421,6 +569,7 @@ class CameraManager(QObject):
         worker = self._workers.get(camera)
         if worker is not None and worker.isFinished():
             self._workers.pop(camera, None)
+            self._latest_frames.pop(camera, None)
             worker.deleteLater()
 
     # ------------------------------------------------------------------

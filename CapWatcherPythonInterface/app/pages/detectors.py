@@ -55,6 +55,8 @@ class DetectorsPage(QWidget):
         self._home = None
         self._suspend = False
         self._last_dir = str(ASSETS_DIR)
+        self._camera_manager = None
+        self._camera_request = None
         self.source_bgr = self._read_image(ASSETS_DIR / "bottom.jpg")
         self.detectors_repo = DetectorSettingsRepository()
         self.detectors_repo.ensure()
@@ -136,6 +138,11 @@ class DetectorsPage(QWidget):
                 pass
         self._sync_current_recipe()
         self._update_result_image()
+
+    def set_camera_manager(self, camera_manager) -> None:
+        self._camera_manager = camera_manager
+        if camera_manager is not None:
+            camera_manager.frameGrabbed.connect(self._on_camera_frame)
 
     def _open_settings_folder(self) -> None:
         self.detectors_repo.ensure()
@@ -260,10 +267,13 @@ class DetectorsPage(QWidget):
         load_folder.setMinimumWidth(0)
         load_folder.clicked.connect(self._load_from_folder)
         load_row.addWidget(load_folder, 1)
-        camera_button = button("Загрузить с камеры")
-        camera_button.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-        camera_button.setMinimumWidth(0)
-        load_row.addWidget(camera_button, 1)
+        self.load_camera_button = button("Загрузить с камеры")
+        self.load_camera_button.setSizePolicy(
+            QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed
+        )
+        self.load_camera_button.setMinimumWidth(0)
+        self.load_camera_button.clicked.connect(self._load_from_camera)
+        load_row.addWidget(self.load_camera_button, 1)
         panel.body.addLayout(load_row)
 
         test_button = button("Протестировать", "dark")
@@ -305,6 +315,38 @@ class DetectorsPage(QWidget):
             return
         self.source_bgr = image
         self._last_dir = str(Path(path).parent)
+        self._set_source_pixmap_safe()
+        self._update_result_image()
+
+    def _load_from_camera(self) -> None:
+        if self._camera_manager is None:
+            QMessageBox.warning(
+                self,
+                "Загрузка с камеры",
+                "Управление камерами недоступно.",
+            )
+            return
+        self._camera_request = self._current_camera()
+        self.load_camera_button.setEnabled(False)
+        self.load_camera_button.setText("Загрузка…")
+        self._camera_manager.grab_frame(self._camera_request)
+
+    def _on_camera_frame(self, camera, image, message: str) -> None:
+        if self._camera_request is None or camera != self._camera_request:
+            return
+        self._camera_request = None
+        self.load_camera_button.setEnabled(True)
+        self.load_camera_button.setText("Загрузить с камеры")
+
+        if image is None:
+            QMessageBox.warning(
+                self,
+                "Загрузка с камеры",
+                message or "Не удалось получить кадр с камеры.",
+            )
+            return
+
+        self.source_bgr = image
         self._set_source_pixmap_safe()
         self._update_result_image()
 
@@ -410,6 +452,8 @@ class DetectorsPage(QWidget):
             contour=contour,
             contour_result=contour_result,
             contour_provider=self._contour_result_for_image,
+            camera_manager=self._camera_manager,
+            camera_type=self._current_camera(),
             parent=self,
         )
         if dlg.exec():

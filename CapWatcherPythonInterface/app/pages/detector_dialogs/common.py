@@ -243,6 +243,8 @@ class BaseDefectDialog(QDialog):
         contour,
         contour_result=None,
         contour_provider=None,
+        camera_manager=None,
+        camera_type=None,
         parent=None,
     ) -> None:
         super().__init__(parent)
@@ -255,8 +257,13 @@ class BaseDefectDialog(QDialog):
         self.contour = contour
         self.contour_result = contour_result
         self._contour_provider = contour_provider
+        self._camera_manager = camera_manager
+        self._camera_type = camera_type
+        self._camera_request = False
         self._last_dir = str(ASSETS_DIR)
         self.accepted_settings = None
+        if camera_manager is not None:
+            camera_manager.frameGrabbed.connect(self._on_camera_frame)
 
         self.root = QVBoxLayout(self)
         self.root.setContentsMargins(em(0.8), em(0.8), em(0.8), em(0.8))
@@ -306,7 +313,46 @@ class BaseDefectDialog(QDialog):
         self.on_image_changed()
 
     def _load_from_camera(self) -> None:
-        QMessageBox.information(self, "Загрузка с камеры", "Загрузка с камеры пока не подключена.")
+        if self._camera_manager is None or self._camera_type is None:
+            QMessageBox.warning(
+                self,
+                "Загрузка с камеры",
+                "Камера не выбрана или управление камерами недоступно.",
+            )
+            return
+        self._camera_request = True
+        self.load_camera_btn.setEnabled(False)
+        self.load_camera_btn.setText("Загрузка…")
+        self._camera_manager.grab_frame(self._camera_type)
+
+    def _on_camera_frame(self, camera, image, message: str) -> None:
+        if not self._camera_request or camera != self._camera_type:
+            return
+        self._camera_request = False
+        self.load_camera_btn.setEnabled(True)
+        self.load_camera_btn.setText("Загрузить с камеры")
+
+        if image is None:
+            QMessageBox.warning(
+                self,
+                "Загрузка с камеры",
+                message or "Не удалось получить кадр с камеры.",
+            )
+            return
+
+        self.source_bgr = image
+        self.on_image_changed()
+
+    def done(self, result: int) -> None:
+        if self._camera_manager is not None:
+            try:
+                self._camera_manager.frameGrabbed.disconnect(
+                    self._on_camera_frame
+                )
+            except (RuntimeError, TypeError):
+                pass
+        self._camera_request = False
+        super().done(result)
 
     def on_image_changed(self) -> None:
         if self._contour_provider is not None and self.source_bgr is not None:
