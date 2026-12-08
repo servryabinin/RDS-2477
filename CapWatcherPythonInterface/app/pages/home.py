@@ -24,6 +24,7 @@ from Settings import (
     DetectorSettingsRepository,
     RecipeSettingsRepository,
 )
+from ..image_saving_service import ImageSavingService
 
 from ..assets import pixmap_from_array
 from ..camera_service import CameraManager
@@ -160,12 +161,17 @@ class HomePage(QWidget):
     cameraStateChanged = Signal(object)
 
     def __init__(
-        self, camera_manager: CameraManager, local_config=None, parent=None
+        self,
+        camera_manager: CameraManager,
+        local_config=None,
+        parent=None,
+        image_saving_service: ImageSavingService | None = None,
     ) -> None:
         super().__init__(parent)
         self.setObjectName("Page")
         self.cameras = camera_manager
         self.local_config = local_config
+        self.image_saving_service = image_saving_service or ImageSavingService()
         self.active_module = None
 
         layout = QHBoxLayout(self)
@@ -330,6 +336,14 @@ class HomePage(QWidget):
     def _on_frame(self, camera: CameraType, image) -> None:
         row = self._row_for(camera)
         self.tiles[row].image.setSourcePixmap(pixmap_from_array(image))
+
+    def save_inspection_image(
+        self, camera: CameraType, image, category: str
+    ) -> list:
+        """Точка сохранения классифицированного кадра из логики инспекции."""
+        return self.image_saving_service.save_inspection_image(
+            camera, image, category
+        )
 
     def _on_connection_changed(
         self, camera: CameraType, status: ConnectionStatus

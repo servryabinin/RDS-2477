@@ -34,6 +34,7 @@ from Communication.Protocols.protocol_type import ProtocolType
 
 from ..assets import AspectImage, pixmap_from_array
 from ..camera_parameters import CameraParameter
+from ..image_saving_service import ImageSavingService
 from ..theme import ACCENT, em
 from ..widgets import (
     SectionPanel,
@@ -43,7 +44,6 @@ from ..widgets import (
     caption,
     checkbox,
     combo,
-    form_grid,
     muted,
     restyle,
     spin,
@@ -57,7 +57,12 @@ class SettingsPage(QWidget):
     moduleConnected = Signal(bool)
     moduleTypeChanged = Signal(str)
 
-    def __init__(self, camera_manager=None, parent=None) -> None:
+    def __init__(
+        self,
+        camera_manager=None,
+        parent=None,
+        image_saving_service: ImageSavingService | None = None,
+    ) -> None:
         super().__init__(parent)
         self.setObjectName("Page")
 
@@ -74,6 +79,8 @@ class SettingsPage(QWidget):
         self._suspend_camera = False
         self._suspend_settings = False
         self._preview_on = False
+        self.image_saving_service = image_saving_service or ImageSavingService()
+        self._image_save_checks: dict[tuple[str, str], object] = {}
 
         self.camera_settings_repo = CameraSettingsRepository()
         self.camera_settings_repo.ensure()
@@ -1156,24 +1163,112 @@ class SettingsPage(QWidget):
     # ------------------------------------------------------------------
     def _build_save_panel(self) -> SectionPanel:
         panel = SectionPanel("Сохранение изображений")
-        form = form_grid()
+        self.image_save_table = QTableWidget(2, len(CAMERA_TYPES) + 1)
+        self.image_save_table.setObjectName("ParametersTable")
+        self.image_save_table.setHorizontalHeaderLabels(
+            ["Результат", *(camera.label for camera in CAMERA_TYPES)]
+        )
+        self.image_save_table.setVerticalHeaderLabels(["OK", "NG"])
+        self.image_save_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.image_save_table.setSelectionMode(
+            QTableWidget.SelectionMode.NoSelection
+        )
+        self.image_save_table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.image_save_table.setShowGrid(False)
+        self.image_save_table.setAlternatingRowColors(True)
+        self.image_save_table.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
+        self.image_save_table.verticalHeader().setVisible(False)
+        header = self.image_save_table.horizontalHeader()
+        header.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
+        header.setHighlightSections(False)
+        self.image_save_table.setColumnWidth(0, em(5.5))
+        for column in range(1, len(CAMERA_TYPES) + 1):
+            self.image_save_table.setColumnWidth(column, em(9.5))
+        for row in range(2):
+            self.image_save_table.setRowHeight(row, em(1.7))
+        self.image_save_table.setFixedWidth(
+            header.length() + self.image_save_table.verticalHeader().width()
+            + 2 * self.image_save_table.frameWidth()
+        )
 
-        form.addWidget(QLabel("Камера"), 0, 0)
-        form.addWidget(combo(CAMERAS), 0, 1)
-        form.addWidget(QLabel("Цикл сохранения кадров:"), 1, 0)
-        form.addWidget(spin(100, 0, 100000), 1, 1)
-        form.addWidget(QLabel("Какие сохранять"), 2, 0)
+        for row, category in enumerate(("OK", "NG")):
+            self.image_save_table.setItem(row, 0, QTableWidgetItem(category))
+            for column, camera in enumerate(CAMERA_TYPES, start=1):
+                check = checkbox(
+                    "", self.image_saving_service.camera_rules[camera.code][category]
+                )
+                self._image_save_checks[(camera.code, category)] = check
+                self.image_save_table.setCellWidget(row, column, check)
+                check.toggled.connect(self._save_image_saving_settings)
 
-        checks = QVBoxLayout()
-        checks.setContentsMargins(0, 0, 0, 0)
-        checks.setSpacing(em(0.2))
-        checks.addWidget(checkbox("Сохранять изображения ОК"))
-        checks.addWidget(checkbox("Сохранять изображения NG", True))
-        form.addLayout(checks, 2, 1)
+        table_scroll = QScrollArea()
+        table_scroll.setWidgetResizable(False)
+        table_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        table_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        table_scroll.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAsNeeded
+        )
+        table_scroll.setWidget(self.image_save_table)
+        table_scroll.setMinimumHeight(em(5.3))
+        table_scroll.setMaximumHeight(em(6.5))
+        panel.body.addWidget(table_scroll)
 
-        form.addWidget(QLabel("Базовая папка сохранения:"), 3, 0)
-        form.addWidget(QLineEdit("D:\\CapWatcher\\Images"), 3, 1)
+        cycle_row = QHBoxLayout()
+        cycle_row.addWidget(QLabel("Цикл сохранения кадров, часы:"))
+        self.image_save_cycle_spin = spin(
+            self.image_saving_service.rotation_hours, 1, 720
+        )
+        cycle_row.addWidget(self.image_save_cycle_spin, 1)
+        panel.body.addLayout(cycle_row)
+        self.image_save_cycle_spin.valueChanged.connect(
+            self._save_image_saving_settings
+        )
 
-        panel.body.addLayout(form)
-        panel.body.addStretch(1)
+        folder_row = QHBoxLayout()
+        folder_row.addWidget(QLabel("Базовая папка сохранения:"))
+        self.image_save_path_edit = QLineEdit(
+            str(self.image_saving_service.current_directory)
+        )
+        self.image_save_path_edit.setReadOnly(True)
+        folder_row.addWidget(self.image_save_path_edit, 1)
+        open_folder_button = button("Открыть", "secondary")
+        open_folder_button.clicked.connect(self._open_saved_images_folder)
+        folder_row.addWidget(open_folder_button)
+        panel.body.addLayout(folder_row)
         return panel
+
+    def _save_image_saving_settings(self, *_args) -> None:
+        try:
+            self.image_saving_service.configure(
+                base_directory=self.image_saving_service.current_directory,
+                rotation_hours=self.image_save_cycle_spin.value(),
+                camera_rules={
+                    camera.code: {
+                        category: self._image_save_checks[
+                            (camera.code, category)
+                        ].isChecked()
+                        for category in ("OK", "NG")
+                    }
+                    for camera in CAMERA_TYPES
+                },
+            )
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(
+                self,
+                "Сохранение изображений",
+                f"Не удалось сохранить параметры:\n{exc}",
+            )
+
+    def _open_saved_images_folder(self) -> None:
+        try:
+            directory = self.image_saving_service.ensure_base_directory()
+        except OSError as exc:
+            QMessageBox.warning(
+                self,
+                "Сохранение изображений",
+                f"Не удалось открыть папку:\n{exc}",
+            )
+            return
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(directory)))

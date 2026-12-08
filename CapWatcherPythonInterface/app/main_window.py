@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QMainWindow, QTabWidget, QVBoxLayout, QWidget
 from Settings import LocalConfig
 
 from .camera_service import CameraManager
+from .image_saving_service import ImageSavingService
 from .pages.detectors import DetectorsPage
 from .pages.home import HomePage
 from .pages.recipes import RecipesPage
@@ -22,6 +23,7 @@ class MainWindow(QMainWindow):
 
         self.local_config = LocalConfig()
         self.cameras = CameraManager(self.local_config, self)
+        self.image_saving_service = ImageSavingService()
 
         central = QWidget()
         central.setObjectName("Root")
@@ -36,10 +38,16 @@ class MainWindow(QMainWindow):
         self.tabs.setDocumentMode(True)
         self.tabs.setUsesScrollButtons(True)
 
-        self.home = HomePage(self.cameras, self.local_config)
+        self.home = HomePage(
+            self.cameras,
+            self.local_config,
+            image_saving_service=self.image_saving_service,
+        )
         self.recipes = RecipesPage()
         self.detectors = DetectorsPage()
-        self.settings = SettingsPage(self.cameras)
+        self.settings = SettingsPage(
+            self.cameras, image_saving_service=self.image_saving_service
+        )
         self.settings.moduleConnected.connect(self.home.set_module_connected)
 
         self.recipes.set_home(self.home)
