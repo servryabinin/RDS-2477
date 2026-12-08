@@ -683,10 +683,6 @@ class SettingsPage(QWidget):
     # ------------------------------------------------------------------
     def _build_module_panel(self) -> SectionPanel:
         panel = SectionPanel("Настройка параметров модуля")
-        content = QWidget()
-        content_layout = QVBoxLayout(content)
-        content_layout.setContentsMargins(0, 0, 0, 0)
-        content_layout.setSpacing(em(0.45))
 
         profile_panel = SectionPanel("Профиль модуля")
         profile_host = QFrame()
@@ -723,7 +719,7 @@ class SettingsPage(QWidget):
         name_row.addWidget(open_button)
         profile_content.addLayout(name_row)
         profile_panel.body.addWidget(profile_host)
-        content_layout.addWidget(profile_panel)
+        panel.body.addWidget(profile_panel)
 
         connection_panel = SectionPanel("Подключение")
         connection_host = QFrame()
@@ -768,7 +764,13 @@ class SettingsPage(QWidget):
 
         modbus_row = QHBoxLayout()
         modbus_row.setSpacing(em(0.4))
-        modbus_row.addWidget(QLabel("Адрес Modbus (Unit ID):"))
+        self.module_modbus_address_label = QLabel("Адрес устройства Modbus:")
+        self.module_modbus_address_label.setToolTip(
+            "Для Modbus RTU это адрес ведомого устройства. Для Modbus TCP — Unit ID, "
+            "который обычно нужен при подключении через шлюз; прямые TCP-устройства "
+            "часто его игнорируют. Значение должно совпадать с настройкой оборудования."
+        )
+        modbus_row.addWidget(self.module_modbus_address_label)
         self.module_modbus_address_spin = spin(1, 1, 247)
         modbus_row.addWidget(self.module_modbus_address_spin, 1)
         connection_content.addLayout(modbus_row)
@@ -792,7 +794,7 @@ class SettingsPage(QWidget):
         connection_header.layout().addWidget(self.module_state)
 
         connection_panel.body.addWidget(connection_host)
-        content_layout.addWidget(connection_panel)
+        panel.body.addWidget(connection_panel)
 
         self.module_table = QTableWidget(9, 3)
         self.module_table.setObjectName("ParametersTable")
@@ -848,18 +850,18 @@ class SettingsPage(QWidget):
                     self.module_sound_enabled = state
                     self.module_boolean_registers["Звуковой сигнал вкл/выкл"] = register
 
-        content_layout.addWidget(self.module_table, 1)
+        table_scroll = QScrollArea()
+        table_scroll.setWidgetResizable(True)
+        table_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        table_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        table_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        table_scroll.setMinimumHeight(0)
+        table_scroll.setWidget(self.module_table)
+        panel.body.addWidget(table_scroll, 1)
         self.apply_module_button = button("Применить", "dark")
         self.apply_module_button.setMinimumHeight(em(1.9))
         self.apply_module_button.clicked.connect(self._apply_module_settings)
-        content_layout.addWidget(self.apply_module_button)
-        scroll_area = QScrollArea()
-        scroll_area.setWidgetResizable(True)
-        scroll_area.setFrameShape(QFrame.Shape.NoFrame)
-        scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        scroll_area.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-        scroll_area.setWidget(content)
-        panel.body.addWidget(scroll_area, 1)
+        panel.body.addWidget(self.apply_module_button)
         self._refresh_module_profiles()
         self._update_module_connection_fields()
         return panel
@@ -886,6 +888,10 @@ class SettingsPage(QWidget):
         self.module_serial_settings_label.setEnabled(show_serial)
         self.module_serial_baudrate_spin.setEnabled(show_serial)
         self.module_serial_parity_combo.setEnabled(show_serial)
+        if self.module_connection_combo.currentText() in {"TCP", "UDP"}:
+            self.module_modbus_address_label.setText("Unit ID:")
+        else:
+            self.module_modbus_address_label.setText("Адрес устройства (Slave ID):")
 
     def _on_module_type_changed(self, *_args) -> None:
         self._refresh_module_profiles()
