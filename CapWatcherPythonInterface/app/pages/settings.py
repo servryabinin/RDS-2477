@@ -23,6 +23,9 @@ from Settings import (
     CameraSettings,
     CameraSettingsRepository,
     CameraType,
+    MODULE_SETTINGS_KIND,
+    ModuleSettings,
+    ModuleSettingsRepository,
     SettingsSaveFlow,
 )
 
@@ -39,7 +42,6 @@ from ..widgets import (
     form_grid,
     muted,
     restyle,
-    separator,
     spin,
 )
 
@@ -69,6 +71,9 @@ class SettingsPage(QWidget):
         self.camera_settings_repo = CameraSettingsRepository()
         self.camera_settings_repo.ensure()
         self._save_flow = SettingsSaveFlow(CAMERA_SETTINGS_KIND)
+        self.module_settings_repo = ModuleSettingsRepository()
+        self.module_settings_repo.ensure()
+        self._module_save_flow = SettingsSaveFlow(MODULE_SETTINGS_KIND)
 
         root = QHBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
@@ -650,53 +655,248 @@ class SettingsPage(QWidget):
     # Модуль отбраковки
     # ------------------------------------------------------------------
     def _build_module_panel(self) -> SectionPanel:
-        panel = SectionPanel("Модуль отбраковки (ПР-205)")
+        panel = SectionPanel("Настройка параметров модуля")
 
+        profile_panel = SectionPanel("Профиль модуля")
         profile_row = QHBoxLayout()
-        profile_row.setSpacing(em(0.45))
-        profile_row.addWidget(QLabel("Профиль настроек:"))
-        profile_row.addWidget(combo(["settings_1", "settings_2", "settings_3"]))
-        profile_row.addWidget(QLabel("Название:"))
-        profile_row.addWidget(QLineEdit("Линия 1"), 1)
-        profile_row.addWidget(button("Сохранить"))
-        panel.body.addLayout(profile_row)
+        profile_row.setSpacing(em(0.4))
+        profile_row.addWidget(QLabel("Тип модуля:"))
+        self.module_type_combo = combo(["Овен ПР-205", "PROMPOWER PMP301-24A8"])
+        self.module_type_combo.currentTextChanged.connect(
+            self._refresh_module_profiles
+        )
+        profile_row.addWidget(self.module_type_combo, 1)
+        profile_row.addWidget(QLabel("Настройки:"))
+        self.module_profile_combo = QComboBox()
+        self.module_profile_combo.setObjectName("WhiteCombo")
+        self.module_profile_combo.currentIndexChanged.connect(
+            self._on_module_profile_selected
+        )
+        profile_row.addWidget(self.module_profile_combo, 1)
+        profile_panel.body.addLayout(profile_row)
 
+        name_row = QHBoxLayout()
+        name_row.setSpacing(em(0.4))
+        name_row.addWidget(QLabel("Название:"))
+        self.module_name_edit = QLineEdit("Профиль 1")
+        name_row.addWidget(self.module_name_edit, 1)
+        save_button = button("Сохранить")
+        save_button.clicked.connect(self._save_module_settings)
+        name_row.addWidget(save_button)
+        open_button = button("Открыть", "secondary")
+        open_button.clicked.connect(self._open_module_settings_folder)
+        name_row.addWidget(open_button)
+        profile_panel.body.addLayout(name_row)
+        panel.body.addWidget(profile_panel)
+
+        connection_panel = SectionPanel("Подключение")
         connection_row = QHBoxLayout()
-        connection_row.setSpacing(em(0.45))
-        connection_row.addWidget(QLabel("IP-адрес:"))
-        connection_row.addWidget(QLineEdit("192.168.1.10"), 1)
-        connection_row.addWidget(QLabel("Порт:"))
-        connection_row.addWidget(spin(502, 1, 65535))
+        connection_row.setSpacing(em(0.4))
+        connection_row.addWidget(QLabel("Тип соединения:"))
+        self.module_connection_combo = combo(
+            ["TCP", "UDP", "USB", "RS-232", "RS-485"]
+        )
+        self.module_connection_combo.currentTextChanged.connect(
+            self._update_module_connection_fields
+        )
+        connection_row.addWidget(self.module_connection_combo, 1)
+        self.module_ip_label = QLabel("IP-адрес:")
+        connection_row.addWidget(self.module_ip_label)
+        self.module_ip_edit = QLineEdit("192.168.1.10")
+        self.module_ip_edit.setMaximumWidth(em(13))
+        connection_row.addWidget(self.module_ip_edit)
+        self.module_port_label = QLabel("Порт:")
+        connection_row.addWidget(self.module_port_label)
+        self.module_port_spin = spin(502, 1, 65535)
+        self.module_port_spin.setMaximumWidth(em(6))
+        connection_row.addWidget(self.module_port_spin)
         self.connect_button = button("Подключиться")
+        self.connect_button.clicked.connect(self._toggle_module)
         connection_row.addWidget(self.connect_button)
         self.module_state = muted("Не подключён")
         connection_row.addWidget(self.module_state)
-        panel.body.addLayout(connection_row)
+        connection_panel.body.addLayout(connection_row)
+        panel.body.addWidget(connection_panel)
 
-        panel.body.addWidget(separator())
+        self.module_table = QTableWidget(9, 3)
+        self.module_table.setObjectName("ParametersTable")
+        self.module_table.setHorizontalHeaderLabels(
+            ["Камера / параметр", "Расстояние от датчика, тики", "Регистр"]
+        )
+        self.module_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.module_table.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
+        self.module_table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.module_table.setAlternatingRowColors(True)
+        self.module_table.setShowGrid(True)
+        self.module_table.setMinimumHeight(em(20))
+        self.module_table.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding
+        )
+        header = self.module_table.horizontalHeader()
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        header.setHighlightSections(False)
+        vertical = self.module_table.verticalHeader()
+        vertical.setVisible(False)
+        vertical.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        vertical.setMinimumSectionSize(em(1.5))
+        vertical.setDefaultSectionSize(em(2))
 
-        form = form_grid()
-        form.addWidget(QLabel("Камера"), 0, 0)
-        form.addWidget(combo(CAMERAS), 0, 1)
-        form.addWidget(QLabel("Время отбраковки, мс:"), 1, 0)
-        form.addWidget(spin(100, 0, 100000), 1, 1)
-        form.addWidget(QLabel("Включить отбраковку:"), 2, 0)
-        form.addWidget(checkbox("", True), 2, 1, Qt.AlignmentFlag.AlignLeft)
-        form.addWidget(QLabel("Включить звуковой сигнал"), 3, 0)
-        form.addWidget(checkbox(""), 3, 1, Qt.AlignmentFlag.AlignLeft)
-        form.addWidget(QLabel("Расстояние датчик → камера, мм:"), 4, 0)
-        form.addWidget(spin(250, 0, 100000), 4, 1)
-        form.addWidget(QLabel("Расстояние датчик → отбраковщик, мм:"), 5, 0)
-        form.addWidget(spin(450, 0, 100000), 5, 1)
-        panel.body.addLayout(form)
+        self.module_camera_values: dict[str, tuple[object, object]] = {}
+        table_rows = CAMERAS + [
+            "Отбраковщик",
+            "Отбраковщик вкл/выкл",
+            "Звуковой сигнал вкл/выкл",
+        ]
+        for row, title in enumerate(table_rows):
+            item = QTableWidgetItem(title)
+            item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
+            self.module_table.setItem(row, 0, item)
+            if row <= len(CAMERAS):
+                distance = spin(0, 0, 2_147_483_647)
+                register = spin(0, 0, 65_535)
+                self.module_table.setCellWidget(row, 1, distance)
+                self.module_table.setCellWidget(row, 2, register)
+                key = "Отбраковщик" if row == len(CAMERAS) else title
+                self.module_camera_values[key] = (distance, register)
+            else:
+                state = checkbox("", row == len(CAMERAS) + 1)
+                self.module_table.setCellWidget(row, 1, state)
+                self.module_table.setSpan(row, 1, 1, 2)
+                if row == len(CAMERAS) + 1:
+                    self.module_rejector_enabled = state
+                else:
+                    self.module_sound_enabled = state
 
-        apply_button = button("Применить настройки модуля", "dark")
-        apply_button.setMinimumHeight(em(1.9))
-        panel.body.addWidget(apply_button)
-        panel.body.addStretch(1)
-
-        self.connect_button.clicked.connect(self._toggle_module)
+        panel.body.addWidget(self.module_table, 1)
+        self._refresh_module_profiles()
+        self._update_module_connection_fields()
         return panel
+
+    def _update_module_connection_fields(self, *_args) -> None:
+        show_network = self.module_connection_combo.currentText() in {
+            "TCP",
+            "UDP",
+        }
+        for widget in (
+            self.module_ip_label,
+            self.module_ip_edit,
+            self.module_port_label,
+            self.module_port_spin,
+        ):
+            widget.setVisible(show_network)
+
+    def _refresh_module_profiles(self, *_args, select_name: str | None = None) -> None:
+        module_type = self.module_type_combo.currentText()
+        current_name = select_name or self.module_profile_combo.currentText()
+        profiles = self.module_settings_repo.list_for_module(module_type)
+        self.module_profile_combo.blockSignals(True)
+        self.module_profile_combo.clear()
+        self.module_profile_combo.addItems([profile.name for profile in profiles])
+        index = self.module_profile_combo.findText(current_name)
+        if index < 0 and profiles:
+            index = 0
+        if index >= 0:
+            self.module_profile_combo.setCurrentIndex(index)
+        self.module_profile_combo.blockSignals(False)
+        if profiles and index >= 0:
+            self._load_module_settings(profiles[index])
+        else:
+            self._load_module_settings(
+                ModuleSettings(
+                    name=current_name or "Профиль 1", module_type=module_type
+                )
+            )
+
+    def _on_module_profile_selected(self, index: int) -> None:
+        if index < 0:
+            return
+        name = self.module_profile_combo.itemText(index)
+        try:
+            settings = self.module_settings_repo.load(
+                self.module_type_combo.currentText(), name
+            )
+        except (OSError, ValueError, TypeError) as exc:
+            QMessageBox.warning(
+                self, "Настройки модуля", f"Не удалось загрузить профиль:\n{exc}"
+            )
+            return
+        self._load_module_settings(settings)
+
+    def _load_module_settings(self, settings: ModuleSettings) -> None:
+        self.module_name_edit.setText(settings.name)
+        connection_index = self.module_connection_combo.findText(
+            settings.connection_type
+        )
+        self.module_connection_combo.setCurrentIndex(
+            connection_index if connection_index >= 0 else 0
+        )
+        self.module_ip_edit.setText(settings.ip_address)
+        self.module_port_spin.setValue(settings.port)
+        for key, widgets in self.module_camera_values.items():
+            values = settings.camera_mappings.get(key, {})
+            default_distance = (
+                settings.rejector_distance_ticks if key == "Отбраковщик" else 0
+            )
+            default_register = (
+                settings.rejector_register if key == "Отбраковщик" else 0
+            )
+            widgets[0].setValue(values.get("DistanceTicks", default_distance))
+            widgets[1].setValue(values.get("Register", default_register))
+        self.module_rejector_enabled.setChecked(settings.rejector_enabled)
+        self.module_sound_enabled.setChecked(settings.sound_enabled)
+
+    def _current_module_settings(self) -> ModuleSettings:
+        camera_mappings = {
+            key: {
+                "DistanceTicks": distance.value(),
+                "Register": register.value(),
+            }
+            for key, (distance, register) in self.module_camera_values.items()
+            if key != "Отбраковщик"
+        }
+        rejector_distance, rejector_register = self.module_camera_values[
+            "Отбраковщик"
+        ]
+        return ModuleSettings(
+            name=self.module_name_edit.text().strip(),
+            module_type=self.module_type_combo.currentText(),
+            connection_type=self.module_connection_combo.currentText(),
+            ip_address=self.module_ip_edit.text().strip(),
+            port=self.module_port_spin.value(),
+            camera_mappings=camera_mappings,
+            rejector_enabled=self.module_rejector_enabled.isChecked(),
+            sound_enabled=self.module_sound_enabled.isChecked(),
+            rejector_distance_ticks=rejector_distance.value(),
+            rejector_register=rejector_register.value(),
+        )
+
+    def _save_module_settings(self) -> None:
+        settings = self._current_module_settings()
+        if not settings.name:
+            QMessageBox.warning(self, "Настройки модуля", "Введите название профиля.")
+            return
+        if self.module_settings_repo.exists(settings.module_type, settings.name):
+            if not self._module_save_flow.confirm_overwrite(
+                self, settings.module_type
+            ):
+                return
+        try:
+            self.module_settings_repo.save(settings)
+        except OSError as exc:
+            QMessageBox.critical(
+                self, "Настройки модуля", f"Не удалось сохранить профиль:\n{exc}"
+            )
+            return
+        self._module_save_flow.notify_saved(self)
+        self._refresh_module_profiles(select_name=settings.name)
+
+    def _open_module_settings_folder(self) -> None:
+        self.module_settings_repo.ensure()
+        QDesktopServices.openUrl(
+            QUrl.fromLocalFile(str(self.module_settings_repo.folder))
+        )
 
     def _toggle_module(self) -> None:
         self._module_connected = not self._module_connected

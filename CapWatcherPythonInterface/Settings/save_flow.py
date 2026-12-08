@@ -37,6 +37,13 @@ CAMERA_SETTINGS_KIND = SettingsKind(
     saved_message="Настройки камеры сохранены!",
 )
 
+MODULE_SETTINGS_KIND = SettingsKind(
+    title="Сохранение настроек модуля",
+    settings_label="Настройки модуля",
+    item_label="модуля",
+    saved_message="Настройки модуля сохранены!",
+)
+
 
 class SettingsSaveFlow:
     """Единый сценарий сохранения: подтверждение перезаписи и уведомление."""
