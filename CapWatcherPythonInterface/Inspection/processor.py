@@ -64,7 +64,6 @@ class CameraFrameProcessor:
                          gray, image, annotated, cap_contour=contour,
                          blur_channel1=contour_result.blur1,
                          blur_channel2=contour_result.blur2,
-                         cap_radius_mask=contour_result.mask,
                          raise_errors=True,
                      )),
                     (DefectType.UNDERFILL, CapUnderfillDefectUtils(detectors.underfill),

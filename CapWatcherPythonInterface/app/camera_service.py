@@ -260,7 +260,7 @@ class CameraWorker(QThread):
     """Открывает камеру и в цикле отдаёт кадры в GUI-поток."""
 
     frameReady = Signal(object, object)  # CameraType, np.ndarray (BGR/gray)
-    frameCaptured = Signal(object, object, int, int)  # camera, image, sequence, monotonic ns
+    frameCaptured = Signal(object, object, int, object)  # timestamp is Python int (monotonic ns)
     failed = Signal(object, str)         # CameraType, сообщение
 
     def __init__(self, camera: CameraType, device_info: Any, parent=None) -> None:
@@ -379,7 +379,7 @@ class CameraManager(QObject):
     """Сопоставляет камеры из local_config.json с устройствами и потоками."""
 
     frameReady = Signal(object, object)          # CameraType, np.ndarray (BGR/gray)
-    frameCaptured = Signal(object, object, int, int)
+    frameCaptured = Signal(object, object, int, object)
     frameGrabbed = Signal(object, object, str)   # CameraType, np.ndarray | None, сообщение
     connectionChanged = Signal(object, object)   # CameraType, ConnectionStatus
     streamStarted = Signal(object)               # CameraType
