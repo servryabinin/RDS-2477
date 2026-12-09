@@ -73,6 +73,16 @@ class AbstractModule(ABC):
             register, value, unit_id=self.settings.modbus_address
         )
 
+    def write_quality_code(self, value: int) -> None:
+        """Записывает результат крышки: 1 — ОК, 2 — NG."""
+        if value not in (1, 2):
+            raise ValueError("Код качества должен быть 1 (ОК) или 2 (NG)")
+        if self.settings is None:
+            raise RuntimeError("Профиль модуля не применён")
+        if self.settings.quality_register <= 0:
+            raise ValueError("В профиле модуля не задан регистр качества")
+        self.write_register(self.settings.quality_register, value)
+
     def write_camera_quality(self, camera: str, value: int | bool) -> None:
         """Передаёт значение качества по регистру, заданному для камеры."""
         if self.settings is None:

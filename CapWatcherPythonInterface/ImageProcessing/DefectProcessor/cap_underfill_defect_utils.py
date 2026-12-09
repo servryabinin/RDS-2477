@@ -100,6 +100,7 @@ class CapUnderfillDefectUtils:
         draw_frame: np.ndarray,
         token=None,
         cap_contour: np.ndarray | None = None,
+        raise_errors: bool = False,
     ) -> bool:
         try:
             self._check_cancelled(token)
@@ -128,13 +129,15 @@ class CapUnderfillDefectUtils:
             self._check_cancelled(token)
 
             signal = self.build_signal(stripe, rect_height)
-            has_underfill = self.analyze_underfill_fft(signal)
+            has_underfill = self.analyze_underfill_fft(signal, raise_errors=raise_errors)
             self.draw_result(draw_frame, inner_ellipse, has_underfill)
             return has_underfill
         except Exception as ex:
             if self._is_cancelled(ex):
                 return False
             logger.exception("CheckForUnderFillDefects - ошибка при определении недолива")
+            if raise_errors:
+                raise
             return False
 
     def create_corrected_image(self, image: np.ndarray) -> np.ndarray:
@@ -255,7 +258,7 @@ class CapUnderfillDefectUtils:
         except Exception:
             logger.exception("CapUnderFillUtils - ошибка рисования результата")
 
-    def analyze_underfill_fft(self, signal: np.ndarray) -> bool:
+    def analyze_underfill_fft(self, signal: np.ndarray, raise_errors: bool = False) -> bool:
         try:
             width = max(1, int(self._underfill_rect_width))
             if signal is None or len(signal) < width:
@@ -285,6 +288,8 @@ class CapUnderfillDefectUtils:
             return True
         except Exception:
             logger.exception("AnalyzeUnderfillFFT - ошибка FFT")
+            if raise_errors:
+                raise
             return False
 
     @staticmethod

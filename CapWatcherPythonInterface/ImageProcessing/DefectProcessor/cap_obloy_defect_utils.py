@@ -85,6 +85,7 @@ class CapObloyDefectUtils:
         blur_channel1: np.ndarray | None = None,
         blur_channel2: np.ndarray | None = None,
         cap_radius_mask: np.ndarray | None = None,
+        raise_errors: bool = False,
     ) -> bool:
         try:
             self._check_cancelled(token)
@@ -115,6 +116,8 @@ class CapObloyDefectUtils:
             if self._is_cancelled(ex):
                 return False
             logger.exception("CheckForObloyDefects")
+            if raise_errors:
+                raise
             return False
 
     def apply_cap_mask(self, cap_radius_mask: np.ndarray, blur2: np.ndarray) -> np.ndarray:

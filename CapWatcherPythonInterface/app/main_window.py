@@ -85,6 +85,7 @@ class MainWindow(QMainWindow):
             self.move(frame.topLeft())
 
     def closeEvent(self, event) -> None:  # noqa: N802 (Qt API)
+        self.home.inspection.close()
         self.settings.disconnect_active_module()
         self.cameras.shutdown()
         super().closeEvent(event)

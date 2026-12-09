@@ -260,6 +260,7 @@ class CameraWorker(QThread):
     """Открывает камеру и в цикле отдаёт кадры в GUI-поток."""
 
     frameReady = Signal(object, object)  # CameraType, np.ndarray (BGR/gray)
+    frameCaptured = Signal(object, object, int, int)  # camera, image, sequence, monotonic ns
     failed = Signal(object, str)         # CameraType, сообщение
 
     def __init__(self, camera: CameraType, device_info: Any, parent=None) -> None:
@@ -300,6 +301,7 @@ class CameraWorker(QThread):
             grabbing = True
 
             last_emit = 0.0
+            frame_sequence = 0
             errors_in_row = 0
             while not self.isInterruptionRequested():
                 frame = MV_FRAME_OUT()
@@ -316,11 +318,22 @@ class CameraWorker(QThread):
                 errors_in_row = 0
                 try:
                     bgr = _frame_to_bgr(camera, frame)
+                    frame_info = getattr(frame, "stFrameInfo", None)
+                    device_frame_number = getattr(frame_info, "nFrameNum", None)
                 finally:
                     camera.MV_CC_FreeImageBuffer(frame)
                 if bgr is None:
                     continue
                 now = time.monotonic()
+                frame_sequence += 1
+                sequence = (
+                    int(device_frame_number)
+                    if device_frame_number is not None
+                    else frame_sequence
+                )
+                self.frameCaptured.emit(
+                    self.camera, bgr, sequence, time.monotonic_ns()
+                )
                 if now - last_emit < 1.0 / _STREAM_FPS_LIMIT:
                     continue
                 last_emit = now
@@ -366,6 +379,7 @@ class CameraManager(QObject):
     """Сопоставляет камеры из local_config.json с устройствами и потоками."""
 
     frameReady = Signal(object, object)          # CameraType, np.ndarray (BGR/gray)
+    frameCaptured = Signal(object, object, int, int)
     frameGrabbed = Signal(object, object, str)   # CameraType, np.ndarray | None, сообщение
     connectionChanged = Signal(object, object)   # CameraType, ConnectionStatus
     streamStarted = Signal(object)               # CameraType
@@ -578,6 +592,7 @@ class CameraManager(QObject):
 
         worker = CameraWorker(camera, device_info, self)
         worker.frameReady.connect(self.frameReady)
+        worker.frameCaptured.connect(self.frameCaptured)
         worker.failed.connect(self._on_worker_failed)
         worker.finished.connect(
             lambda camera=camera: self._on_worker_finished(camera)

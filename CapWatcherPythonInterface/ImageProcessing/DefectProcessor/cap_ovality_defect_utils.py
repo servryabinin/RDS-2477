@@ -33,6 +33,7 @@ class CapOvalityDefectUtils:
         draw_frame: np.ndarray,
         token=None,
         cap_contour: np.ndarray | None = None,
+        raise_errors: bool = False,
     ) -> bool:
         try:
             self._check_cancelled(token)
@@ -52,6 +53,8 @@ class CapOvalityDefectUtils:
             if self._is_cancelled(ex):
                 return False
             logger.exception("CheckOvality - ошибка при расчёте овальности крышки")
+            if raise_errors:
+                raise
             return False
 
     @staticmethod

@@ -717,6 +717,18 @@ class DefectTable(QTableWidget):
             if box.isChecked()
         }
 
+    def set_defect_stats(self, defect: str, count: int, elapsed_ms: float, percent: float) -> None:
+        try:
+            row = DEFECTS.index(defect)
+        except ValueError:
+            return
+        first = 2 if self._allow_toggles else 1
+        values = (str(count), f"{elapsed_ms:.1f} ms", f"{percent:.1f}")
+        for offset, value in enumerate(values):
+            item = self.item(row, first + offset)
+            if item is not None:
+                item.setText(value)
+
 
 class GeneralResultsTable(QTableWidget):
     """Сводные показатели инспекции в виде таблицы."""
@@ -759,6 +771,11 @@ class GeneralResultsTable(QTableWidget):
             item = QTableWidgetItem(value)
             item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             self.setItem(row, 1, item)
+
+    def set_value(self, row: int, value: str) -> None:
+        item = self.item(row, 1)
+        if item is not None:
+            item.setText(value)
 
 
 # ---------------------------------------------------------------------------

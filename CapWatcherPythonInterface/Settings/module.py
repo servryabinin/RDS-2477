@@ -30,6 +30,7 @@ class ModuleSettings:
     sound_enabled_register: int = 0
     rejector_distance_ticks: int = 0
     rejector_register: int = 0
+    quality_register: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -51,6 +52,7 @@ class ModuleSettings:
             },
             "SoundEnabled": self.sound_enabled,
             "SoundEnabledRegister": self.sound_enabled_register,
+            "QualityRegister": self.quality_register,
         }
 
     @classmethod
@@ -90,6 +92,7 @@ class ModuleSettings:
             sound_enabled_register=_int(data.get("SoundEnabledRegister"), 0),
             rejector_distance_ticks=_int(rejector.get("DistanceTicks"), 0),
             rejector_register=_int(rejector.get("Register"), 0),
+            quality_register=_int(data.get("QualityRegister"), 0),
         )
 
 

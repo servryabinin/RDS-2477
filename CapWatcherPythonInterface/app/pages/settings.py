@@ -869,7 +869,13 @@ class SettingsPage(QWidget):
         self.apply_module_button = button("Применить", "dark")
         self.apply_module_button.setMinimumHeight(em(1.9))
         self.apply_module_button.clicked.connect(self._apply_module_settings)
-        panel.body.addWidget(self.apply_module_button)
+        apply_row = QHBoxLayout()
+        apply_row.addWidget(QLabel("Регистр качества:"))
+        self.module_quality_register = spin(0, 0, 65_535)
+        self.module_quality_register.setToolTip("Holding-регистр для значения 1 = OK, 2 = NG")
+        apply_row.addWidget(self.module_quality_register)
+        apply_row.addWidget(self.apply_module_button, 1)
+        panel.body.addLayout(apply_row)
         self._refresh_module_profiles()
         self._update_module_connection_fields()
         return panel
@@ -972,6 +978,7 @@ class SettingsPage(QWidget):
         self.module_modbus_address_spin.setValue(settings.modbus_address)
         self.module_serial_baudrate_spin.setValue(settings.serial_baudrate)
         self.module_serial_parity_combo.setCurrentText(settings.serial_parity)
+        self.module_quality_register.setValue(settings.quality_register)
         for key, widgets in self.module_camera_values.items():
             values = settings.camera_mappings.get(key, {})
             default_distance = (
@@ -1024,6 +1031,7 @@ class SettingsPage(QWidget):
             ].value(),
             rejector_distance_ticks=rejector_distance.value(),
             rejector_register=rejector_register.value(),
+            quality_register=self.module_quality_register.value(),
         )
 
     def _apply_module_settings(

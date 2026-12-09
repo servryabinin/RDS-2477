@@ -116,6 +116,7 @@ class CapInclusionDefectUtils:
         draw_frame: np.ndarray,
         token=None,
         cap_contour: np.ndarray | None = None,
+        raise_errors: bool = False,
     ) -> bool:
         try:
             self._check_cancelled(token)
@@ -138,6 +139,8 @@ class CapInclusionDefectUtils:
             if self._is_cancelled(ex):
                 return False
             logger.exception("CheckForInclusions - error")
+            if raise_errors:
+                raise
             return False
 
     def draw_search_area(self, draw_frame: np.ndarray, cap_contour: np.ndarray) -> None:

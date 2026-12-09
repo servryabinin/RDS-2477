@@ -73,6 +73,7 @@ class CapPaintDefectUtils:
         draw_frame: np.ndarray,
         token=None,
         cap_contour: np.ndarray | None = None,
+        raise_errors: bool = False,
     ) -> bool:
         try:
             if cap_contour is None or len(cap_contour) < 5:
@@ -91,6 +92,8 @@ class CapPaintDefectUtils:
             )
         except Exception:
             logger.exception("CheckForPaintDefects")
+            if raise_errors:
+                raise
             return False
 
     def create_white_mask_step(
