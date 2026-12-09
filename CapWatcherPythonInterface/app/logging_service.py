@@ -87,9 +87,13 @@ def configure_logging() -> SystemLogBridge:
         LOG_DIRECTORY = Path(writable_root) / "Logs"
         LOG_DIRECTORY.mkdir(parents=True, exist_ok=True)
         LOG_FILE = LOG_DIRECTORY / "capwatcher.log"
-    formatter = logging.Formatter(
-        "%(asctime)s | %(levelname)-8s | %(name)s | %(threadName)s | "
+    file_formatter = logging.Formatter(
+        "%(asctime)s | %(levelname)-8s | %(name)s | "
         "%(processName)s/%(threadName)s | %(module)s:%(lineno)d | %(message)s",
+        datefmt="%Y-%m-%d %H:%M:%S",
+    )
+    journal_formatter = logging.Formatter(
+        "%(asctime)s - %(levelname)s - %(message)s",
         datefmt="%Y-%m-%d %H:%M:%S",
     )
 
@@ -104,9 +108,9 @@ def configure_logging() -> SystemLogBridge:
         delay=True,
     )
     file_handler.setLevel(logging.DEBUG)
-    file_handler.setFormatter(formatter)
+    file_handler.setFormatter(file_formatter)
     journal_handler = JournalLogHandler(bridge)
-    journal_handler.setFormatter(formatter)
+    journal_handler.setFormatter(journal_formatter)
     root.addHandler(file_handler)
     root.addHandler(journal_handler)
     logging.getLogger("CapWatcher.Logging").info(
