@@ -417,10 +417,16 @@ class CameraTile(QFrame):
 
     def mousePressEvent(self, event) -> None:  # noqa: N802 (Qt API)
         if event.button() == Qt.MouseButton.LeftButton:
-            self.clicked.emit(self.camera)
             event.accept()
             return
         super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:  # noqa: N802 (Qt API)
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit(self.camera)
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
 
     def _refresh_controls(self) -> None:
         self.stream_button.setEnabled(

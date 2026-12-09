@@ -381,12 +381,19 @@ class HomePage(QWidget):
         self._expanded_camera = camera
 
     def _on_output_mode_changed(self, row: int, mode: str) -> None:
-        if mode != "Все" and 0 <= row < len(self.tiles):
+        if (
+            mode != "Все"
+            and 0 <= row < len(self.tiles)
+            and self.tiles[row].is_analysis_on()
+        ):
             self.tiles[row].image.clear_image()
 
     def _on_frame(self, camera: CameraType, image) -> None:
         row = self._row_for(camera)
-        if self.assignments.get_selected_output_mode(row) != "Все":
+        if (
+            self.tiles[row].is_analysis_on()
+            and self.assignments.get_selected_output_mode(row) != "Все"
+        ):
             return
         self.tiles[row].image.setSourcePixmap(pixmap_from_array(image))
 
@@ -520,7 +527,8 @@ class HomePage(QWidget):
         row = self._row_for(result.camera)
         mode = self.assignments.get_selected_output_mode(row)
         show_result = (
-            mode == "Все"
+            not self.tiles[row].is_analysis_on()
+            or mode == "Все"
             or (mode == "Только NG" and result.is_ng)
             or (mode == "Только OK" and not result.is_ng)
         )
