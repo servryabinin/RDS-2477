@@ -17,6 +17,7 @@ from Enums import (
     CAMERA_TYPES,
     CameraType,
     ConnectionStatus,
+    DefectStatus,
     StreamState,
 )
 from Settings import (
@@ -398,11 +399,11 @@ class HomePage(QWidget):
         self.tiles[row].image.setSourcePixmap(pixmap_from_array(image))
 
     def save_inspection_image(
-        self, camera: CameraType, image, category: str
+        self, camera: CameraType, image, category: str, defects=()
     ) -> list:
         """Точка сохранения классифицированного кадра из логики инспекции."""
         return self.image_saving_service.save_inspection_image(
-            camera, image, category
+            camera, image, category, defects=defects
         )
 
     def _on_connection_changed(
@@ -524,6 +525,20 @@ class HomePage(QWidget):
         self.statistics.record_camera(result)
         self._update_camera_statistics(result.camera)
         self._update_global_defect_statistics()
+        category = "NG" if result.is_ng else "OK"
+        defects = tuple(
+            check.defect
+            for check in result.checks.values()
+            if check.status is DefectStatus.NG
+        )
+        try:
+            self.save_inspection_image(
+                result.camera, result.image, category, defects
+            )
+        except OSError as exc:
+            self._append_log(
+                f"{result.camera.label}: не удалось сохранить исходный кадр: {exc}"
+            )
         row = self._row_for(result.camera)
         mode = self.assignments.get_selected_output_mode(row)
         show_result = (
@@ -579,17 +594,6 @@ class HomePage(QWidget):
             f"{overall.lid_processing_ms:.1f} ms",
         )):
             common.set_value(row, value)
-        category = "OK" if accepted else "NG"
-        if result.quality_output_enabled:
-            for camera_result in result.cameras.values():
-                try:
-                    self.save_inspection_image(
-                        camera_result.camera, camera_result.annotated_image, category
-                    )
-                except OSError as exc:
-                    self._append_log(
-                        f"Крышка {result.lid_id}: не удалось сохранить кадр: {exc}"
-                    )
         if result.quality_output_enabled and result.quality_code in (1, 2):
             module = self.active_module
             module_settings = getattr(module, "settings", None)

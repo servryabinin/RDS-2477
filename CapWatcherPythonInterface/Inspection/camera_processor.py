@@ -25,7 +25,8 @@ class CameraFrameProcessor:
     ) -> CameraInspectionResult:
         lid_id = packet.sequence
         camera = packet.camera
-        image = packet.image
+        original_image = packet.image.copy()
+        image = original_image.copy()
         started = time.perf_counter_ns()
         annotated = image.copy()
         contour_found = False
@@ -55,7 +56,7 @@ class CameraFrameProcessor:
             error = str(exc)
         elapsed = (time.perf_counter_ns() - started) / 1_000_000
         return CameraInspectionResult(
-            lid_id, camera, checks, contour_found, elapsed, image.copy(), annotated,
+            lid_id, camera, checks, contour_found, elapsed, original_image, annotated,
             error, packet.captured_monotonic_ns,
         )
 

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime, timedelta
 from pathlib import Path
 from threading import RLock
@@ -140,6 +141,7 @@ class ImageSavingService:
         image: np.ndarray,
         category: str,
         *,
+        defects: tuple[str, ...] | list[str] = (),
         captured_at: datetime | None = None,
     ) -> list[Path]:
         """Сохраняет кадр по результату OK, NG или Duplicate.
@@ -165,8 +167,17 @@ class ImageSavingService:
             self._sequence += 1
             filename = (
                 f"{now:%Y%m%d_%H%M%S_%f}_{camera.code}_"
-                f"{self._sequence:06d}_{category}.jpg"
+                f"{self._sequence:06d}_{category}"
             )
+            defect_names = []
+            for defect in defects:
+                label = str(getattr(defect, "label", getattr(defect, "value", defect)))
+                safe_label = re.sub(r'[<>:"/\\|?*]', "_", label).strip()
+                if safe_label and safe_label not in defect_names:
+                    defect_names.append(safe_label)
+            if defect_names:
+                filename += "_" + ",".join(defect_names)
+            filename += ".jpg"
             destinations = []
             if save_general:
                 destinations.append(session / "General" / category / filename)
@@ -190,6 +201,7 @@ class ImageSavingService:
     def _ensure_session(self, now: datetime) -> Path:
         if (
             self._session_directory is None
+            or not self._session_directory.is_dir()
             or self._next_rotation is None
             or now >= self._next_rotation
         ):
