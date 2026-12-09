@@ -48,10 +48,10 @@ class SystemLogBridge(QObject):
 
 
 class JournalLogHandler(logging.Handler):
-    """Отправляет сообщения INFO и выше в журнал событий."""
+    """Отправляет все уровни логирования в журнал событий."""
 
     def __init__(self, bridge: SystemLogBridge) -> None:
-        super().__init__(logging.INFO)
+        super().__init__(logging.DEBUG)
         self._bridge = bridge
 
     def emit(self, record: logging.LogRecord) -> None:
