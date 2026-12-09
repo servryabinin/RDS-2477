@@ -70,6 +70,7 @@ class SettingsPage(QWidget):
         self.setObjectName("Page")
 
         self._module_connected = False
+        self.last_module_connection_error: str | None = None
         self._restoring_module_selection = False
         self.active_module = None
         self._home = None
@@ -1061,6 +1062,7 @@ class SettingsPage(QWidget):
     def _apply_module_settings(
         self, *, show_message: bool = True, persist: bool = True
     ) -> None:
+        self.last_module_connection_error = None
         settings = self._current_module_settings()
         previous_module = self.active_module
         if previous_module is not None:
@@ -1086,6 +1088,7 @@ class SettingsPage(QWidget):
             module.connect(settings)
         except (OSError, ConnectionError, RuntimeError, ValueError) as exc:
             connection_error = str(exc)
+            self.last_module_connection_error = connection_error
             logger.exception(
                 "Не удалось подключить модуль %s, профиль %s",
                 settings.module_type,
