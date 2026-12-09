@@ -28,12 +28,9 @@ from .theme import em
 logger = logging.getLogger("CapWatcher.Startup")
 
 COMPONENTS = (
-    ("cameras", "Подключение к камерам", "Проверка обнаружения и получения кадра"),
-    ("module", "Подключение к модулю", "Проверка выбранного профиля модуля"),
-    ("recipes", "Папка настроек рецептов", str(RECIPE_SETTINGS_FOLDER)),
-    ("detectors", "Папка настроек детекторов", str(DETECTOR_SETTINGS_FOLDER)),
-    ("camera_settings", "Папка настроек камер", str(CAMERA_SETTINGS_FOLDER)),
-    ("module_settings", "Папка настроек модуля", str(MODULE_SETTINGS_FOLDER)),
+    ("cameras", "Подключение камер: 0"),
+    ("module", "Подключение модуля: проверяется"),
+    ("folders", "Проверка папок: 0"),
 )
 
 STATE_COLORS = {
@@ -57,8 +54,8 @@ class StartupInitializationWindow(QWidget):
             f"QWidget#StartupInitializationWindow {{ background:{SURFACE}; }}"
         )
         self._dots: dict[str, QLabel] = {}
-        self._details: dict[str, QLabel] = {}
-        self._states = {key: "pending" for key, _, _ in COMPONENTS}
+        self._labels: dict[str, QLabel] = {}
+        self._states = {key: "pending" for key, _ in COMPONENTS}
 
         root = QVBoxLayout(self)
         root.setContentsMargins(em(2.0), em(1.7), em(2.0), em(1.7))
@@ -83,8 +80,8 @@ class StartupInitializationWindow(QWidget):
         root.addWidget(self._separator())
         root.addSpacing(em(0.9))
 
-        for key, name, description in COMPONENTS:
-            root.addWidget(self._component_row(key, name, description))
+        for key, text in COMPONENTS:
+            root.addWidget(self._component_row(key, text))
             root.addSpacing(em(0.5))
 
         root.addSpacing(em(0.4))
@@ -124,7 +121,7 @@ class StartupInitializationWindow(QWidget):
         line.setStyleSheet(f"background:{BORDER}; border:none;")
         return line
 
-    def _component_row(self, key: str, name: str, description: str) -> QWidget:
+    def _component_row(self, key: str, text: str) -> QWidget:
         row = QWidget()
         row.setStyleSheet("background:transparent; border:none;")
         layout = QHBoxLayout(row)
@@ -139,22 +136,13 @@ class StartupInitializationWindow(QWidget):
         self._dots[key] = dot
         layout.addWidget(dot, 0, Qt.AlignmentFlag.AlignVCenter)
 
-        labels = QVBoxLayout()
-        labels.setContentsMargins(0, 0, 0, 0)
-        labels.setSpacing(1)
-        title = QLabel(name)
-        title.setStyleSheet(
+        label = QLabel(text)
+        label.setWordWrap(True)
+        label.setStyleSheet(
             f"font-size:13px; font-weight:600; color:{TEXT}; background:transparent; border:none;"
         )
-        detail = QLabel(description)
-        detail.setWordWrap(True)
-        detail.setStyleSheet(
-            f"font-size:10px; color:{TEXT_SECONDARY}; background:transparent; border:none;"
-        )
-        self._details[key] = detail
-        labels.addWidget(title)
-        labels.addWidget(detail)
-        layout.addLayout(labels, 1)
+        self._labels[key] = label
+        layout.addWidget(label, 1)
         return row
 
     def set_component(self, key: str, state: str, detail: str) -> None:
@@ -167,10 +155,10 @@ class StartupInitializationWindow(QWidget):
         dot.setStyleSheet(
             f"background:{color}; border-radius:{em(0.5)}px; border:none;"
         )
-        self._details[key].setText(detail)
-        detail_color = TEXT_SECONDARY if state == "ok" else color
-        self._details[key].setStyleSheet(
-            f"font-size:10px; color:{detail_color}; background:transparent; border:none;"
+        self._labels[key].setText(detail)
+        self._labels[key].setStyleSheet(
+            f"font-size:13px; font-weight:600; color:{TEXT if state == 'ok' else color}; "
+            "background:transparent; border:none;"
         )
 
     def set_progress(self, value: int) -> None:
@@ -211,34 +199,34 @@ class StartupInitializer(QObject):
         self.main_window = None
         self.camera_manager = None
         self._pending_cameras = set()
-        self._camera_results: dict[object, tuple[bool, str]] = {}
+        self._camera_results: dict[object, bool] = {}
         self._completed_steps = 0
-        self._total_steps = len(CAMERA_TYPES) + len(COMPONENTS) - 1
+        self._total_steps = len(CAMERA_TYPES) + 5
         self._camera_timeout = QTimer(self)
         self._camera_timeout.setSingleShot(True)
         self._camera_timeout.timeout.connect(self._on_camera_timeout)
 
     def start(self) -> None:
         self._check_settings_folders()
-        self.splash.set_component("module", "running", "Загрузка выбранного профиля…")
-        self.splash.set_component("cameras", "running", "Подготовка проверки камер…")
+        self.splash.set_component("module", "running", "Подключение модуля: проверяется")
+        self.splash.set_component("cameras", "running", "Подключение камер: 0")
         self.splash.set_progress(self._progress_value())
         QTimer.singleShot(0, self._build_and_check_module)
 
     def _check_settings_folders(self) -> None:
-        folders = {
-            "recipes": RECIPE_SETTINGS_FOLDER,
-            "detectors": DETECTOR_SETTINGS_FOLDER,
-            "camera_settings": CAMERA_SETTINGS_FOLDER,
-            "module_settings": MODULE_SETTINGS_FOLDER,
-        }
-        for key, folder in folders.items():
-            if folder.is_dir():
-                self.splash.set_component(key, "ok", f"Найдена: {folder}")
-            else:
-                self.splash.set_component(key, "warning", f"Не найдена: {folder}")
-            self._completed_steps += 1
-            self.splash.set_progress(self._progress_value())
+        folders = (
+            RECIPE_SETTINGS_FOLDER,
+            DETECTOR_SETTINGS_FOLDER,
+            CAMERA_SETTINGS_FOLDER,
+            MODULE_SETTINGS_FOLDER,
+        )
+        existing = sum(folder.is_dir() for folder in folders)
+        state = "ok" if existing == len(folders) else "warning"
+        self.splash.set_component(
+            "folders", state, f"Проверка папок: {existing}"
+        )
+        self._completed_steps += len(folders)
+        self.splash.set_progress(self._progress_value())
 
     def _build_and_check_module(self) -> None:
         try:
@@ -246,8 +234,8 @@ class StartupInitializer(QObject):
             self.camera_manager = self.main_window.cameras
         except Exception as exc:  # noqa: BLE001
             logger.exception("Не удалось подготовить главное окно")
-            self.splash.set_component("module", "failed", f"Ошибка инициализации: {exc}")
-            self.splash.set_component("cameras", "failed", "Проверка камер не запущена")
+            self.splash.set_component("module", "failed", "Подключение модуля: ошибка")
+            self.splash.set_component("cameras", "failed", "Подключение камер: 0")
             self._completed_steps += 2
             self.splash.set_progress(100)
             self.splash.continue_button.setText("Закрыть")
@@ -257,17 +245,10 @@ class StartupInitializer(QObject):
 
         settings_page = self.main_window.settings
         module = settings_page.active_module
-        selection = self.main_window.local_config.active_module_selection
         if module is not None and module.connected:
-            detail = f"{module.module_type}: подключение установлено"
-            profile_name = selection.get("profile")
-            if profile_name:
-                detail += f" (профиль «{profile_name}»)"
-            self.splash.set_component("module", "ok", detail)
+            self.splash.set_component("module", "ok", "Подключение модуля: установлено")
         else:
-            error = getattr(settings_page, "last_module_connection_error", None)
-            detail = error or "Соединение с выбранным модулем не установлено"
-            self.splash.set_component("module", "warning", detail)
+            self.splash.set_component("module", "warning", "Подключение модуля: нет соединения")
         self._completed_steps += 1
         self.splash.set_progress(self._progress_value())
         self._probe_cameras()
@@ -275,7 +256,7 @@ class StartupInitializer(QObject):
     def _probe_cameras(self) -> None:
         manager = self.camera_manager
         if manager is None:
-            self.splash.set_component("cameras", "failed", "Менеджер камер не создан")
+            self.splash.set_component("cameras", "failed", "Подключение камер: 0")
             self._complete()
             return
         manager.frameGrabbed.connect(self._on_frame_grabbed)
@@ -283,7 +264,7 @@ class StartupInitializer(QObject):
             manager.refresh()
         except Exception as exc:  # noqa: BLE001
             logger.exception("Не удалось обновить список камер")
-            self.splash.set_component("cameras", "failed", f"Ошибка поиска камер: {exc}")
+            self.splash.set_component("cameras", "failed", "Подключение камер: 0")
             self._completed_steps += len(CAMERA_TYPES)
             self.splash.set_progress(self._progress_value())
             self._complete()
@@ -292,11 +273,11 @@ class StartupInitializer(QObject):
         for camera in CAMERA_TYPES:
             serial = manager.config.serial_for(camera)
             if not serial:
-                self._camera_results[camera] = (False, "серийный номер не задан")
+                self._camera_results[camera] = False
                 self._completed_steps += 1
                 continue
             if not manager.is_connected(camera):
-                self._camera_results[camera] = (False, "камера не обнаружена")
+                self._camera_results[camera] = False
                 self._completed_steps += 1
                 continue
             self._pending_cameras.add(camera)
@@ -312,19 +293,16 @@ class StartupInitializer(QObject):
                 manager.grab_frame(camera)
             except Exception as exc:  # noqa: BLE001
                 logger.exception("Не удалось проверить камеру %s", camera.label)
-                self._record_camera_result(camera, False, str(exc))
+                self._record_camera_result(camera, False)
 
-    def _on_frame_grabbed(self, camera, image, message: str) -> None:
+    def _on_frame_grabbed(self, camera, image, _message: str) -> None:
         if camera not in self._pending_cameras:
             return
-        if image is None:
-            self._record_camera_result(camera, False, message or "кадр не получен")
-        else:
-            self._record_camera_result(camera, True, "соединение и захват кадра работают")
+        self._record_camera_result(camera, image is not None)
 
-    def _record_camera_result(self, camera, connected: bool, detail: str) -> None:
+    def _record_camera_result(self, camera, connected: bool) -> None:
         self._pending_cameras.discard(camera)
-        self._camera_results[camera] = (connected, detail)
+        self._camera_results[camera] = connected
         self._completed_steps += 1
         self.splash.set_progress(self._progress_value())
         self._update_camera_progress()
@@ -334,22 +312,15 @@ class StartupInitializer(QObject):
 
     def _on_camera_timeout(self) -> None:
         for camera in tuple(self._pending_cameras):
-            self._record_camera_result(camera, False, "тайм-аут ожидания кадра")
+            self._record_camera_result(camera, False)
 
     def _update_camera_progress(self) -> None:
-        finished = len(self._camera_results)
-        summary = "; ".join(
-            f"{camera.label}: "
-            f"{'готова' if self._camera_results[camera][0] else self._camera_results[camera][1]}"
-            for camera in CAMERA_TYPES if camera in self._camera_results
-        )
+        connected = sum(self._camera_results.values())
+        detail = f"Подключение камер: {connected}"
         if self._pending_cameras:
-            detail = f"Проверено {finished} из {len(CAMERA_TYPES)}. {summary}"
             self.splash.set_component("cameras", "running", detail)
         else:
-            connected = sum(1 for ok, _ in self._camera_results.values() if ok)
             state = "ok" if connected == len(CAMERA_TYPES) else "warning"
-            detail = f"Кадр получен с {connected} из {len(CAMERA_TYPES)} камер. {summary}"
             self.splash.set_component("cameras", state, detail)
 
     def _finish_camera_checks(self) -> None:
