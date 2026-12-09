@@ -10,6 +10,7 @@ from .camera_service import CameraManager
 from .image_saving_service import ImageSavingService
 from .pages.detectors import DetectorsPage
 from .pages.home import HomePage
+from .pages.logs import LogsPage
 from .pages.recipes import RecipesPage
 from .pages.settings import SettingsPage
 from .theme import em
@@ -48,6 +49,8 @@ class MainWindow(QMainWindow):
         self.settings = SettingsPage(
             self.cameras, image_saving_service=self.image_saving_service
         )
+        self.logs = LogsPage()
+        self.tabs.currentChanged.connect(self._on_tab_changed)
         self.settings.moduleConnected.connect(self.home.set_module_connected)
 
         self.recipes.set_home(self.home)
@@ -63,6 +66,7 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self.recipes, "Рецепты")
         self.tabs.addTab(self.detectors, "Детекторы")
         self.tabs.addTab(self.settings, "Настройки камер и модуля")
+        self.tabs.addTab(self.logs, "Журнал событий")
 
         # Небольшие поля вокруг рабочей области: карточки «плавают» на фоне.
         tabs_host = QWidget()
@@ -83,6 +87,10 @@ class MainWindow(QMainWindow):
             frame = self.frameGeometry()
             frame.moveCenter(available.center())
             self.move(frame.topLeft())
+
+    def _on_tab_changed(self, index: int) -> None:
+        if self.tabs.widget(index) is self.logs:
+            self.logs.refresh()
 
     def closeEvent(self, event) -> None:  # noqa: N802 (Qt API)
         self.home.coordinator.close()
