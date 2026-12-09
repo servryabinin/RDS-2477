@@ -26,8 +26,9 @@ from Settings import (
 )
 from Settings.detector import DetectorSettings
 from Settings.recipe import RecipeSettings
-from Enums import DefectStatus, DefectType
-from Inspection import InspectionEngine
+from Enums import DefectType
+from Inspection import FramePacket, InspectionCoordinator, StatisticsService
+from Inspection.config import CameraInspectionConfig, InspectionConfigSnapshot
 from ..image_saving_service import ImageSavingService
 
 from ..assets import pixmap_from_array
@@ -177,20 +178,13 @@ class HomePage(QWidget):
         self.local_config = local_config
         self.image_saving_service = image_saving_service or ImageSavingService()
         self.active_module = None
-        self.inspection = InspectionEngine(self)
-        self.inspection.cameraResultReady.connect(self._on_camera_result)
-        self.inspection.lidResultReady.connect(self._on_lid_result)
-        self.inspection.errorRaised.connect(self._append_log)
-        self._inspection_counts = {camera: {"ok": 0, "ng": 0, "frames": 0, "time": 0.0} for camera in CAMERA_TYPES}
-        self._defect_counts = {camera: {defect: 0 for defect in DefectType} for camera in CAMERA_TYPES}
-        self._defect_times = {camera: {defect: 0.0 for defect in DefectType} for camera in CAMERA_TYPES}
-        self._defect_attempts = {camera: {defect: 0 for defect in DefectType} for camera in CAMERA_TYPES}
-        self._global_defect_counts = {defect: 0 for defect in DefectType}
-        self._global_defect_times = {defect: 0.0 for defect in DefectType}
-        self._global_defect_attempts = {defect: 0 for defect in DefectType}
-        self._lid_counts = {"ok": 0, "ng": 0, "total": 0, "time": 0.0}
+        self.coordinator = InspectionCoordinator(self)
+        self.coordinator.cameraResultReady.connect(self._on_camera_result)
+        self.coordinator.lidResultReady.connect(self._on_lid_result)
+        self.coordinator.errorRaised.connect(self._append_log)
+        self.statistics = StatisticsService()
         self._quality_register_warning_logged = False
-        self._inspection_configs = {}
+        self._inspection_config_snapshot = InspectionConfigSnapshot({})
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -320,6 +314,7 @@ class HomePage(QWidget):
         self.assignments.selectionChanged.connect(self.quick_setup.refresh)
         self.assignments.selectionChanged.connect(self._save_assignments)
         self.assignments.selectionChanged.connect(self._reload_inspection_configs)
+        self._reload_inspection_configs()
 
         # Глобальные кнопки управляют всеми камерами.
         self.assignments.startAll.connect(self.start_all_streams)
@@ -417,7 +412,7 @@ class HomePage(QWidget):
     def _on_analysis_changed(self, row: int) -> None:
         camera = CAMERA_TYPES[row]
         enabled = self.tiles[row].is_analysis_on()
-        self.inspection.set_active(camera, enabled)
+        self.coordinator.set_active(camera, enabled)
         if enabled:
             self._load_inspection_config(camera)
         if enabled and not self.tiles[row].is_streaming():
@@ -433,6 +428,9 @@ class HomePage(QWidget):
     def _on_defect_toggled(self, camera: str, defect: str, enabled: bool) -> None:
         action = "включена" if enabled else "выключена"
         self._append_log(f"{camera}: обработка дефекта «{defect}» {action}")
+        camera_type = next((item for item in CAMERA_TYPES if item.label == camera), None)
+        if camera_type is not None:
+            self._load_inspection_config(camera_type)
 
     def enabled_defects(self, camera: str) -> set[str]:
         """Дефекты, обработка которых включена для указанной камеры."""
@@ -443,15 +441,13 @@ class HomePage(QWidget):
         row = self._row_for(camera)
         if not self.tiles[row].is_analysis_on():
             return
-        recipe, detector = self._inspection_configs.get(camera, (None, None))
-        if recipe is None or detector is None:
+        try:
+            config = self._inspection_config_snapshot.for_camera(camera)
+        except KeyError:
             self._load_inspection_config(camera)
-            recipe, detector = self._inspection_configs[camera]
-        enabled_names = self.enabled_defects(camera.label)
-        enabled = {defect for defect in DefectType if defect.label in enabled_names}
-        self.inspection.submit(
-            camera, image, _sequence, _timestamp_ns, recipe, detector, enabled
-        )
+            config = self._inspection_config_snapshot.for_camera(camera)
+        packet = FramePacket(camera, image.copy(), _sequence, _timestamp_ns)
+        self.coordinator.submit(packet, config)
 
     def _load_inspection_config(self, camera: CameraType) -> None:
         recipe_name = self.get_selected_recipe_name(camera)
@@ -464,30 +460,20 @@ class HomePage(QWidget):
             detector = self.detector_repo.load(camera, detector_name) if detector_name else DetectorSettings(camera_type=camera)
         except (OSError, ValueError, TypeError):
             detector = DetectorSettings(camera_type=camera)
-        self._inspection_configs[camera] = (recipe, detector)
+        enabled_names = self.enabled_defects(camera.label)
+        enabled = frozenset(
+            defect for defect in DefectType if defect.label in enabled_names
+        )
+        cameras = dict(self._inspection_config_snapshot.cameras)
+        cameras[camera] = CameraInspectionConfig(recipe, detector, enabled)
+        self._inspection_config_snapshot = InspectionConfigSnapshot(cameras)
 
     def _reload_inspection_configs(self) -> None:
         for camera in CAMERA_TYPES:
             self._load_inspection_config(camera)
 
     def _on_camera_result(self, result) -> None:
-        self.inspection.accept_result(result)
-        stats = self._inspection_counts[result.camera]
-        stats["frames"] += 1
-        stats["time"] += result.processing_ms
-        if result.is_ng:
-            stats["ng"] += 1
-        else:
-            stats["ok"] += 1
-        view = self.results_views[result.camera.label]
-        for defect, check in result.checks.items():
-            self._defect_attempts[result.camera][defect] += 1
-            self._global_defect_attempts[defect] += 1
-            self._defect_times[result.camera][defect] += check.elapsed_ms
-            self._global_defect_times[defect] += check.elapsed_ms
-            if check.status is DefectStatus.NG:
-                self._defect_counts[result.camera][defect] += 1
-                self._global_defect_counts[defect] += 1
+        self.statistics.record_camera(result)
         self._update_camera_statistics(result.camera)
         self._update_global_defect_statistics()
         self.tiles[self._row_for(result.camera)].image.setSourcePixmap(
@@ -495,43 +481,45 @@ class HomePage(QWidget):
         )
 
     def _update_camera_statistics(self, camera: CameraType) -> None:
-        stats = self._inspection_counts[camera]
+        stats = self.statistics.cameras[camera]
         view = self.results_views[camera.label]
-        total = stats["ok"] + stats["ng"]
-        for row, value in enumerate((str(stats["frames"]), str(stats["ok"]), str(stats["ng"]),
-                                     f"{(100 * stats['ok'] / total) if total else 0:.1f}",
-                                     f"{(100 * stats['ng'] / total) if total else 0:.1f}",
-                                     f"{stats['time']:.1f} ms")):
+        for row, value in enumerate((
+            str(stats.total), str(stats.ok), str(stats.ng),
+            f"{100 * stats.ok / stats.total if stats.total else 0:.1f}",
+            f"{100 * stats.ng / stats.total if stats.total else 0:.1f}",
+            f"{stats.processing_ms:.1f} ms",
+        )):
             view.general_table.set_value(row, value)
         for defect in DefectType:
-            attempts = self._defect_attempts[camera][defect]
+            attempts = stats.defect_attempts[defect]
             view.defect_table.set_defect_stats(
-                defect.label, self._defect_counts[camera][defect], self._defect_times[camera][defect],
-                100 * self._defect_counts[camera][defect] / attempts if attempts else 0,
+                defect.label, stats.defect_counts[defect], stats.defect_times_ms[defect],
+                100 * stats.defect_counts[defect] / attempts if attempts else 0,
             )
 
     def _update_global_defect_statistics(self) -> None:
         table = self.results_tabs.widget(0).defect_table
+        stats = self.statistics.overall
         for defect in DefectType:
-            attempts = self._global_defect_attempts[defect]
+            attempts = stats.defect_attempts[defect]
             table.set_defect_stats(
-                defect.label, self._global_defect_counts[defect],
-                self._global_defect_times[defect],
-                100 * self._global_defect_counts[defect] / attempts if attempts else 0,
+                defect.label, stats.defect_counts[defect],
+                stats.defect_times_ms[defect],
+                100 * stats.defect_counts[defect] / attempts if attempts else 0,
             )
 
     def _on_lid_result(self, result) -> None:
-        self._lid_counts["total"] += 1
-        self._lid_counts["time"] += result.processing_sum_ms
+        self.statistics.record_lid(result)
         accepted = result.quality_code == 1
-        self._lid_counts["ok" if accepted else "ng"] += 1
-        total = self._lid_counts["total"]
+        overall = self.statistics.overall
+        total = overall.lids_total
         common = self.results_tabs.widget(0).general_table
-        for row, value in enumerate((str(total), str(self._lid_counts["ok"]),
-                                     str(self._lid_counts["ng"]),
-                                     f"{100 * self._lid_counts['ok'] / total:.1f}",
-                                     f"{100 * self._lid_counts['ng'] / total:.1f}",
-                                     f"{self._lid_counts['time']:.1f} ms")):
+        for row, value in enumerate((
+            str(total), str(overall.lids_ok), str(overall.lids_ng),
+            f"{100 * overall.lids_ok / total:.1f}",
+            f"{100 * overall.lids_ng / total:.1f}",
+            f"{overall.lid_processing_ms:.1f} ms",
+        )):
             common.set_value(row, value)
         category = "OK" if accepted else "NG"
         for camera_result in result.cameras.values():
@@ -545,9 +533,11 @@ class HomePage(QWidget):
             module = self.active_module
             module_settings = getattr(module, "settings", None)
             if module is not None and module.connected and module_settings and module_settings.quality_register > 0:
-                future = self.inspection._pool.submit(module.write_quality_code, result.quality_code)
+                future = self.coordinator.submit_background(
+                    module.write_quality_code, result.quality_code
+                )
                 future.add_done_callback(
-                    lambda completed, lid_id=result.lid_id: self.inspection.errorRaised.emit(
+                    lambda completed, lid_id=result.lid_id: self.coordinator.errorRaised.emit(
                         f"Крышка {lid_id}: ошибка отправки качества в модуль: {completed.exception()}"
                     ) if completed.exception() else None
                 )
@@ -623,7 +613,7 @@ class HomePage(QWidget):
 
     def start_all_streams(self) -> None:
         if self.active_streams() == 0:
-            self.inspection.reset_association()
+            self.coordinator.reset_association()
         for tile in self.tiles:
             if (
                 not tile.is_streaming()

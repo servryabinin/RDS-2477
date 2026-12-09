@@ -15,6 +15,14 @@ class LidStatus(str, Enum):
     INCOMPLETE = "INCOMPLETE"
 
 
+@dataclass(frozen=True)
+class FramePacket:
+    camera: CameraType
+    image: np.ndarray
+    sequence: int
+    captured_monotonic_ns: int
+
+
 @dataclass
 class DefectCheckResult:
     defect: DefectType
@@ -33,6 +41,7 @@ class CameraInspectionResult:
     image: np.ndarray
     annotated_image: np.ndarray
     error: str = ""
+    captured_monotonic_ns: int = 0
 
     @property
     def is_ng(self) -> bool:
