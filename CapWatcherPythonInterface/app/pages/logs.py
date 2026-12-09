@@ -65,7 +65,6 @@ class LogEntry:
     timestamp: datetime
     datetime_text: str
     logger_name: str
-    shift: str
     process: str
     thread: str
     location: str
@@ -115,7 +114,7 @@ def _entry_from_line(line: str) -> LogEntry | None:
         elif len(fields) >= 3:
             message = " | ".join(fields[2:])
         return LogEntry(
-            level, timestamp, _display_time(timestamp), fields[0].strip(), "—",
+            level, timestamp, _display_time(timestamp), fields[0].strip(),
             process.strip(), thread.strip(), location.strip(), message.strip(),
         )
 
@@ -126,7 +125,7 @@ def _entry_from_line(line: str) -> LogEntry | None:
             return None
         return LogEntry(
             simple.group(2).upper(), timestamp, _display_time(timestamp),
-            "", "—", "", "", "", simple.group(3).strip(),
+            "", "", "", "", "", simple.group(3).strip(),
         )
     return None
 
@@ -147,7 +146,7 @@ def parse_log_file(path: Path) -> list[LogEntry]:
                     previous = entries[-1]
                     trace = LogEntry(
                         previous.level, previous.timestamp, previous.datetime_text,
-                        previous.logger_name, previous.shift, previous.process,
+                        previous.logger_name, previous.process,
                         previous.thread, previous.location, line, is_traceback=True,
                     )
                     entries.append(trace)
@@ -189,7 +188,7 @@ def get_available_logs() -> list[tuple[str, str]]:
 
 def filter_entries(
     entries: list[LogEntry], *, time_from: str, time_to: str,
-    logger_name: str, shift: str, level: str, process: str, thread: str, module: str,
+    logger_name: str, level: str, process: str, thread: str, module: str,
 ) -> list[LogEntry]:
     def parse_time(value: str) -> time | None:
         try:
@@ -207,8 +206,6 @@ def filter_entries(
         if upper is not None and event_time.replace(microsecond=0) > upper:
             continue
         if level and level != "Все уровни" and entry.level != level:
-            continue
-        if shift == "Без смены" and entry.shift != "—":
             continue
         values = (entry.logger_name, entry.process, entry.thread, entry.location)
         if any(term and term not in value.casefold() for term, value in zip(terms, values)):
@@ -274,7 +271,7 @@ class CalendarDateField(QWidget):
         self._container.setFixedHeight(29)
         self._container.setCursor(Qt.CursorShape.PointingHandCursor)
         self._container.setStyleSheet(
-            f"background:{SURFACE}; border:1px solid {BORDER}; border-radius:6px;"
+            "background:transparent; border:none;"
         )
         inner = QHBoxLayout(self._container)
         inner.setContentsMargins(10, 0, 4, 0)
@@ -394,7 +391,7 @@ class LogsTable(QTableWidget):
 
 
 class LogEventsTable(QTableWidget):
-    HEADERS = ["", "Дата и время", "Логгер", "Смена", "Процесс", "Поток", "Модуль:строка", "Сообщение"]
+    HEADERS = ["", "Дата и время", "Логгер", "Процесс", "Поток", "Модуль:строка", "Сообщение"]
 
     def __init__(self, parent=None) -> None:
         super().__init__(0, len(self.HEADERS), parent)
@@ -409,7 +406,7 @@ class LogEventsTable(QTableWidget):
         header = self.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-        for col, width in enumerate((34, 160, 150, 90, 100, 120, 160)):
+        for col, width in enumerate((34, 160, 160, 100, 130, 170)):
             self.setColumnWidth(col, width)
         header.setSectionResizeMode(len(self.HEADERS) - 1, QHeaderView.ResizeMode.Stretch)
         self.verticalHeader().hide()
@@ -437,8 +434,8 @@ class LogEventsTable(QTableWidget):
                 icon.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
                 self.setItem(row, 0, icon)
                 values = (
-                    entry.datetime_text, entry.logger_name, entry.shift,
-                    entry.process, entry.thread, entry.location,
+                    entry.datetime_text, entry.logger_name, entry.process,
+                    entry.thread, entry.location,
                     entry.message.replace("\n", "  ⏎  "),
                 )
                 for column, value in enumerate(values, start=1):
@@ -476,8 +473,7 @@ class LogEventsTable(QTableWidget):
 
     def _entry_text(self, entry: LogEntry) -> str:
         return (f"{entry.datetime_text} - {entry.level} - {entry.logger_name} - "
-                f"{entry.shift} - {entry.process}/{entry.thread} - "
-                f"{entry.location} - {entry.message}")
+                f"{entry.process}/{entry.thread} - {entry.location} - {entry.message}")
 
     def copy_selected(self) -> None:
         rows = sorted({item.row() for item in self.selectedItems()})
@@ -489,7 +485,7 @@ class LogEventsTable(QTableWidget):
         if not 0 <= row < len(self._entries):
             return None
         entry = self._entries[row]
-        values = (entry.level, entry.datetime_text, entry.logger_name, entry.shift,
+        values = (entry.level, entry.datetime_text, entry.logger_name,
                   entry.process, entry.thread, entry.location, entry.message)
         return values[column] if column < len(values) else None
 
@@ -597,10 +593,8 @@ class LogsPage(QWidget):
         self.info_name.setStyleSheet(INFO_STYLE)
         self.info_name.setWordWrap(True)
         info_layout.addWidget(self.info_name)
-        self.info_path = QLabel("Путь: —")
-        self.info_size = QLabel("Размер: —")
         self.info_modified = QLabel("Изменён: —")
-        for label in (self.info_path, self.info_size, self.info_modified):
+        for label in (self.info_modified,):
             label.setStyleSheet(INFO_STYLE)
             label.setWordWrap(True)
             info_layout.addWidget(label)
@@ -634,17 +628,12 @@ class LogsPage(QWidget):
         time_row.addWidget(self.time_to)
         filters_layout.addLayout(time_row)
         self.logger_filter = self._text_field()
-        self.shift_filter = self._combo(["Все смены", "Без смены"])
-        self.shift_filter.setToolTip(
-            "В CapWatcher расписание смен не настроено; записи пока помечаются «—»."
-        )
         self.level_filter = self._combo(["Все уровни", *LEVEL_ORDER])
         self.process_filter = self._text_field()
         self.thread_filter = self._text_field()
         self.module_filter = self._text_field()
         fields = (
             ("Фильтр по логгеру", self.logger_filter),
-            ("Фильтр по смене", self.shift_filter),
             ("Фильтр по уровню", self.level_filter),
             ("Фильтр по процессу", self.process_filter),
             ("Фильтр по потоку", self.thread_filter),
@@ -692,7 +681,6 @@ class LogsPage(QWidget):
 
         for widget in (self.logger_filter, self.process_filter, self.thread_filter, self.module_filter):
             widget.textChanged.connect(self._apply_filters)
-        self.shift_filter.currentIndexChanged.connect(self._apply_filters)
         self.level_filter.currentIndexChanged.connect(self._apply_filters)
         self.time_from.textChanged.connect(self._apply_filters)
         self.time_to.textChanged.connect(self._apply_filters)
@@ -771,15 +759,11 @@ class LogsPage(QWidget):
         try:
             stat = path.stat()
             self.info_name.setText(f"Файл: {filename}")
-            self.info_path.setText(f"Путь: {path}")
-            self.info_size.setText(f"Размер: {stat.st_size / 1024:.1f} КБ")
             self.info_modified.setText(
                 "Изменён: " + datetime.fromtimestamp(stat.st_mtime).strftime("%d-%m-%Y %H:%M:%S")
             )
         except OSError:
             self.info_name.setText(f"Файл: {filename}")
-            self.info_path.setText(f"Путь: {path}")
-            self.info_size.setText("Размер: —")
             self.info_modified.setText("Изменён: —")
         counts = {level: 0 for level in LEVEL_ORDER}
         for entry in self._current_entries:
@@ -805,7 +789,6 @@ class LogsPage(QWidget):
             time_from=self.time_from.text(),
             time_to=self.time_to.text(),
             logger_name=self.logger_filter.text(),
-            shift=self.shift_filter.currentText(),
             level=self.level_filter.currentText(),
             process=self.process_filter.text(),
             thread=self.thread_filter.text(),
@@ -825,8 +808,6 @@ class LogsPage(QWidget):
         self._current_file = None
         self._current_entries = []
         self.info_name.setText("Файл не выбран")
-        self.info_path.setText("Путь: —")
-        self.info_size.setText("Размер: —")
         self.info_modified.setText("Изменён: —")
         self.info_total.setText("Всего событий: —")
         for level, label in self.level_counts.items():
