@@ -32,6 +32,7 @@ from Settings.recipe import RecipeSettings
 from Enums import DefectType
 from Inspection import FramePacket, InspectionCoordinator, StatisticsService
 from Inspection.config import CameraInspectionConfig, InspectionConfigSnapshot
+from Inspection.debug_capture_exporter import LidDebugCaptureExporter
 from ..image_saving_service import ImageSavingService
 from ..logging_service import get_log_bridge
 
@@ -184,6 +185,9 @@ class HomePage(QWidget):
         self.image_saving_service = image_saving_service or ImageSavingService()
         self.active_module = None
         self.coordinator = InspectionCoordinator(self)
+        self.debug_capture_exporter = LidDebugCaptureExporter()
+        self._debug_capture_path_logged = False
+        self._debug_capture_export_failed = False
         self.coordinator.cameraResultReady.connect(self._on_camera_result)
         self.coordinator.lidResultReady.connect(self._on_lid_result)
         self.coordinator.errorRaised.connect(self._append_error)
@@ -547,6 +551,18 @@ class HomePage(QWidget):
             self._load_inspection_config(camera)
 
     def _on_camera_result(self, result) -> None:
+        if not self._debug_capture_export_failed:
+            try:
+                self.debug_capture_exporter.save_frame(result)
+                if not self._debug_capture_path_logged:
+                    self._debug_capture_path_logged = True
+                    path = self.debug_capture_exporter.session_directory
+                    logger.info("Отладочные кадры по ID крышки сохраняются в %s", path)
+                    self._append_log(f"Отладочные кадры для проверки склейки: {path}")
+            except Exception as exc:  # noqa: BLE001
+                self._debug_capture_export_failed = True
+                logger.exception("Не удалось сохранить отладочный кадр крышки %s", result.lid_id)
+                self._append_error(f"Не удалось сохранить отладочный кадр крышки {result.lid_id}: {exc}")
         self.statistics.record_camera(result)
         self._update_camera_statistics(result.camera)
         self._update_global_defect_statistics()
@@ -610,6 +626,13 @@ class HomePage(QWidget):
             )
 
     def _on_lid_result(self, result) -> None:
+        if not self._debug_capture_export_failed:
+            try:
+                self.debug_capture_exporter.finalize(result)
+            except Exception as exc:  # noqa: BLE001
+                self._debug_capture_export_failed = True
+                logger.exception("Не удалось записать манифест крышки %s", result.lid_id)
+                self._append_error(f"Не удалось записать манифест крышки {result.lid_id}: {exc}")
         self.statistics.record_lid(result)
         self._update_global_defect_statistics()
         accepted = result.quality_code == 1
