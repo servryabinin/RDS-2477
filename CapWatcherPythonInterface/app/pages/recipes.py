@@ -1,6 +1,7 @@
 """Вкладка «Рецепты»: изображение, этапы обработки и финальный контур."""
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 import cv2
@@ -54,6 +55,8 @@ from ..widgets import (
     dspin,
     spin,
 )
+
+logger = logging.getLogger("CapWatcher.Recipes")
 
 
 class RecipesPage(QWidget):
@@ -587,6 +590,11 @@ class RecipesPage(QWidget):
         try:
             self.recipes.save(settings)
         except OSError as exc:
+            logger.exception(
+                "Не удалось сохранить рецепт %s для камеры %s",
+                settings.name,
+                settings.camera_type.label,
+            )
             QMessageBox.critical(
                 self,
                 self._save_flow.kind.title,
@@ -595,6 +603,11 @@ class RecipesPage(QWidget):
             return
         self._save_flow.notify_saved(self)
         self._refresh_recipe_combo(select_name=settings.name)
+        logger.info(
+            "Сохранён рецепт %s для камеры %s",
+            settings.name,
+            settings.camera_type.label,
+        )
         if self._home is not None:
             self._home.refresh_assignments()
 

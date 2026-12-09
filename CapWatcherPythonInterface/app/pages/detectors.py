@@ -1,6 +1,7 @@
 """Вкладка «Детекторы»: кнопки запуска окон настройки детекторов и общий результат."""
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 import cv2
@@ -45,6 +46,8 @@ from ..assets import ASSETS_DIR, AspectImage, pixmap_from_array
 from ..theme import NG_COLOR, OK_COLOR, em
 from ..widgets import PageTopBar, SectionPanel, WheelSafeComboBox, button, caption
 from .detector_dialogs import InclusionDialog, InpaintDialog, ObloyDialog, OvalityDialog, UnderfillDialog
+
+logger = logging.getLogger("CapWatcher.Detectors")
 
 
 class DetectorsPage(QWidget):
@@ -240,10 +243,20 @@ class DetectorsPage(QWidget):
         try:
             self.detectors_repo.save(settings)
         except OSError as exc:
+            logger.exception(
+                "Не удалось сохранить настройки детекторов %s для камеры %s",
+                settings.name,
+                settings.camera_type.label,
+            )
             QMessageBox.critical(self, self._save_flow.kind.title, f"Не удалось сохранить настройки:\n{exc}")
             return
         self._save_flow.notify_saved(self)
         self._refresh_detector_combo(select_name=settings.name)
+        logger.info(
+            "Сохранены настройки детекторов %s для камеры %s",
+            settings.name,
+            settings.camera_type.label,
+        )
         if self._home is not None:
             self._home.refresh_assignments()
 

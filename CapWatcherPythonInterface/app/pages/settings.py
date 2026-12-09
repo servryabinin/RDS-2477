@@ -1,6 +1,8 @@
 """Вкладка «Настройки камер и модуля»."""
 from __future__ import annotations
 
+import logging
+
 from PySide6.QtCore import Qt, QTimer, Signal, QUrl
 from PySide6.QtGui import QColor, QDesktopServices
 from PySide6.QtWidgets import (
@@ -50,6 +52,7 @@ from ..widgets import (
 )
 
 CAMERAS = [camera.label for camera in CAMERA_TYPES]
+logger = logging.getLogger("CapWatcher.Module")
 _EMPTY_FRAME_LABEL = "Кадр — | —×— | —"
 
 
@@ -310,6 +313,7 @@ class SettingsPage(QWidget):
         self._update_preview_button(False, enabled_button=False)
         self._refresh_settings_combo()
         worker.start()
+        logger.info("Открыта сессия настройки камеры %s", camera.label)
 
     def _show_camera_busy_warning(self) -> None:
         if not self._visible or not self.isVisible():
@@ -393,6 +397,11 @@ class SettingsPage(QWidget):
                 "Камера недоступна для применения настроек.",
             )
             return
+        logger.info(
+            "Применяются настройки камеры %s: %s",
+            settings.camera_type.label,
+            settings.name,
+        )
         self._session.request_apply(settings.parameters)
 
     def _save_settings(self) -> None:
@@ -429,6 +438,11 @@ class SettingsPage(QWidget):
         try:
             self.camera_settings_repo.save(settings)
         except OSError as exc:
+            logger.exception(
+                "Не удалось сохранить настройки камеры %s (%s)",
+                camera.label,
+                name,
+            )
             QMessageBox.critical(
                 self,
                 self._save_flow.kind.title,
@@ -437,6 +451,7 @@ class SettingsPage(QWidget):
             return
         self._save_flow.notify_saved(self)
         self._refresh_settings_combo(select_name=name)
+        logger.info("Сохранены настройки камеры %s: %s", camera.label, name)
         if self._home is not None:
             self._home.refresh_assignments()
 
@@ -623,6 +638,7 @@ class SettingsPage(QWidget):
             return
         self._parameters = list(rows)
         self._fill_parameters_table(self._parameters, keep_scroll=False)
+        logger.info("Загружено параметров камеры %s: %d", camera.label, len(rows))
         selected = self.settings_combo.currentData()
         if isinstance(selected, CameraSettings) and selected.parameters:
             self._apply_settings(selected)
@@ -636,7 +652,10 @@ class SettingsPage(QWidget):
         self._parameters = list(rows)
         self._fill_parameters_table(self._parameters)
         if message:
+            logger.error("Ошибка применения параметров камеры %s: %s", camera.label, message)
             QMessageBox.warning(self, "Параметры камеры", message)
+        else:
+            logger.info("Параметры камеры %s применены", camera.label)
 
     # ------------------------------------------------------------------
     # Блок «Изображение для настройки»
@@ -1048,7 +1067,7 @@ class SettingsPage(QWidget):
             try:
                 previous_module.disconnect()
             except OSError:
-                pass
+                logger.exception("Ошибка отключения предыдущего модуля")
         try:
             module = create_module(
                 ModuleType.from_value(settings.module_type),
@@ -1056,6 +1075,7 @@ class SettingsPage(QWidget):
             )
             module.apply_settings(settings)
         except (ValueError, TypeError) as exc:
+            logger.exception("Не удалось создать или настроить модуль")
             QMessageBox.warning(
                 self, "Настройки модуля", f"Не удалось применить настройки:\n{exc}"
             )
@@ -1066,6 +1086,18 @@ class SettingsPage(QWidget):
             module.connect(settings)
         except (OSError, ConnectionError, RuntimeError, ValueError) as exc:
             connection_error = str(exc)
+            logger.exception(
+                "Не удалось подключить модуль %s, профиль %s",
+                settings.module_type,
+                settings.name,
+            )
+        else:
+            logger.info(
+                "Для работы выбран модуль %s, профиль %s; подключение %s",
+                settings.module_type,
+                settings.name,
+                "установлено" if module.connected else "не установлено",
+            )
         self.moduleTypeChanged.emit(settings.module_type)
         if self._home is not None:
             self._home.set_active_module(module)
@@ -1100,6 +1132,7 @@ class SettingsPage(QWidget):
         try:
             self.module_settings_repo.save(settings)
         except OSError as exc:
+            logger.exception("Не удалось сохранить профиль модуля %s", settings.name)
             QMessageBox.critical(
                 self, "Настройки модуля", f"Не удалось сохранить профиль:\n{exc}"
             )
@@ -1107,6 +1140,9 @@ class SettingsPage(QWidget):
         self._module_save_flow.notify_saved(self)
         self._refresh_module_profiles(select_name=settings.name)
         self._persist_module_selection()
+        logger.info(
+            "Сохранён профиль модуля %s (%s)", settings.name, settings.module_type
+        )
 
     def _open_module_settings_folder(self) -> None:
         self.module_settings_repo.ensure()
@@ -1120,12 +1156,14 @@ class SettingsPage(QWidget):
             try:
                 module.disconnect()
             except OSError as exc:
+                logger.exception("Ошибка отключения модуля")
                 QMessageBox.warning(
                     self,
                     "Отключение модуля",
                     f"Не удалось корректно закрыть соединение:\n{exc}",
                 )
             self._set_module_connection_state(False)
+            logger.info("Модуль отключён пользователем")
             return
 
         settings = self._current_module_settings()
@@ -1138,6 +1176,11 @@ class SettingsPage(QWidget):
             self.active_module = module
             module.connect(module.settings)
         except (OSError, ConnectionError, RuntimeError, ValueError) as exc:
+            logger.exception(
+                "Не удалось подключить модуль %s, профиль %s",
+                settings.module_type,
+                settings.name,
+            )
             self._set_module_connection_state(False)
             if self._home is not None and module is not None:
                 self._home.set_active_module(module)
@@ -1152,13 +1195,19 @@ class SettingsPage(QWidget):
             self._home.set_active_module(module)
             self._persist_module_selection()
         self._set_module_connection_state(True)
+        logger.info(
+            "Модуль подключён: %s, профиль %s, протокол %s",
+            settings.module_type,
+            settings.name,
+            settings.connection_type,
+        )
 
     def disconnect_active_module(self) -> None:
         if self.active_module is not None:
             try:
                 self.active_module.disconnect()
             except OSError:
-                pass
+                logger.exception("Ошибка отключения модуля при закрытии приложения")
             finally:
                 self._set_module_connection_state(False)
 
@@ -1287,10 +1336,16 @@ class SettingsPage(QWidget):
                 },
             )
         except (OSError, ValueError) as exc:
+            logger.exception("Не удалось сохранить параметры хранения изображений")
             QMessageBox.warning(
                 self,
                 "Сохранение изображений",
                 f"Не удалось сохранить параметры:\n{exc}",
+            )
+        else:
+            logger.info(
+                "Сохранены параметры записи кадров: %s",
+                self.image_saving_service.to_dict(),
             )
 
     def _open_saved_images_folder(self) -> None:

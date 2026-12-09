@@ -1,6 +1,8 @@
 """Вкладка «Главная»: изображения с камер, статусы и результаты инспекции."""
 from __future__ import annotations
 
+import logging
+
 from PySide6.QtCore import QEvent, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QCursor, QPainter, QPen
 from PySide6.QtWidgets import (
@@ -31,6 +33,7 @@ from Enums import DefectType
 from Inspection import FramePacket, InspectionCoordinator, StatisticsService
 from Inspection.config import CameraInspectionConfig, InspectionConfigSnapshot
 from ..image_saving_service import ImageSavingService
+from ..logging_service import get_log_bridge
 
 from ..assets import pixmap_from_array
 from ..camera_service import CameraManager
@@ -45,6 +48,7 @@ from ..widgets import (
 from .quick_detectors import QuickDetectorSetup
 
 CAMERAS = [camera.label for camera in CAMERA_TYPES]
+logger = logging.getLogger("CapWatcher.UI")
 
 STATUS_ROWS = [
     (camera.label, ConnectionStatus.DISCONNECTED.value, StreamState.STOPPED.value)
@@ -182,7 +186,7 @@ class HomePage(QWidget):
         self.coordinator = InspectionCoordinator(self)
         self.coordinator.cameraResultReady.connect(self._on_camera_result)
         self.coordinator.lidResultReady.connect(self._on_lid_result)
-        self.coordinator.errorRaised.connect(self._append_log)
+        self.coordinator.errorRaised.connect(self._append_error)
         self.statistics = StatisticsService()
         self._quality_register_warning_logged = False
         self._inspection_config_snapshot = InspectionConfigSnapshot({})
@@ -276,6 +280,11 @@ class HomePage(QWidget):
         self.log.setObjectName("Log")
         self.log.setReadOnly(True)
         self.log.setPlaceholderText("События системы появятся здесь…")
+        self.log.document().setMaximumBlockCount(2_000)
+        self.log_bridge = get_log_bridge()
+        self.log_bridge.messageReady.connect(self._append_log_record)
+        for message in self.log_bridge.history():
+            self._append_log_record(message)
         log_panel.body.addWidget(self.log, 1)
         log_panel.watch_toggle_area(self.log)
 
@@ -345,6 +354,15 @@ class HomePage(QWidget):
         return list(CAMERA_TYPES).index(camera)
 
     def _append_log(self, message: str) -> None:
+        logger.info("%s", message)
+
+    def _append_warning(self, message: str) -> None:
+        logger.warning("%s", message)
+
+    def _append_error(self, message: str) -> None:
+        logger.error("%s", message)
+
+    def _append_log_record(self, message: str) -> None:
         self.log.appendPlainText(message)
 
     def _toggle_journal(self) -> None:
@@ -382,6 +400,10 @@ class HomePage(QWidget):
         self._expanded_camera = camera
 
     def _on_output_mode_changed(self, row: int, mode: str) -> None:
+        if 0 <= row < len(CAMERA_TYPES):
+            self._append_log(
+                f"{CAMERA_TYPES[row].label}: выбран вывод изображений «{mode}»"
+            )
         if (
             mode != "Все"
             and 0 <= row < len(self.tiles)
@@ -411,8 +433,8 @@ class HomePage(QWidget):
     ) -> None:
         row = self._row_for(camera)
         self._update_camera_status(row)
-        if status is ConnectionStatus.CONNECTED:
-            self._append_log(f"{camera.label}: камера подключена")
+        state = "подключена" if status is ConnectionStatus.CONNECTED else "отключена"
+        self._append_log(f"{camera.label}: камера {state}")
         self._sync_controls()
         self.cameraStateChanged.emit(camera)
 
@@ -479,6 +501,9 @@ class HomePage(QWidget):
             self._load_inspection_config(camera_type)
 
     def _on_quick_detector_saved(self, camera: CameraType, _name: str) -> None:
+        self._append_log(
+            f"{camera.label}: быстрая настройка детекторов обновлена"
+        )
         self._load_inspection_config(camera)
 
     def enabled_defects(self, camera: str) -> set[str]:
@@ -536,8 +561,12 @@ class HomePage(QWidget):
                 result.camera, result.image, category, defects
             )
         except OSError as exc:
-            self._append_log(
+            self._append_error(
                 f"{result.camera.label}: не удалось сохранить исходный кадр: {exc}"
+            )
+        if result.error:
+            self._append_error(
+                f"{result.camera.label}, кадр {result.lid_id}: {result.error}"
             )
         row = self._row_for(result.camera)
         mode = self.assignments.get_selected_output_mode(row)
@@ -602,25 +631,50 @@ class HomePage(QWidget):
                     module.write_quality_code, result.quality_code
                 )
                 future.add_done_callback(
-                    lambda completed, lid_id=result.lid_id: self.coordinator.errorRaised.emit(
-                        f"Крышка {lid_id}: ошибка отправки качества в модуль: {completed.exception()}"
-                    ) if completed.exception() else None
+                    lambda completed, lid_id=result.lid_id, code=result.quality_code:
+                    self._on_quality_write_finished(completed, lid_id, code)
                 )
             elif not self._quality_register_warning_logged:
-                self._append_log(
+                self._append_warning(
                     "Код качества не отправлен: подключите модуль и задайте регистр качества в его профиле"
                 )
                 self._quality_register_warning_logged = True
         state = "OK" if accepted else "NG"
         details = f"; неполный набор кадров" if result.status.value == "INCOMPLETE" else ""
+        camera_summaries = []
+        for camera_result in result.cameras.values():
+            camera_state = "NG" if camera_result.is_ng else "OK"
+            defect_names = [
+                check.defect.label
+                for check in camera_result.checks.values()
+                if check.status is DefectStatus.NG
+            ]
+            camera_detail = f"{camera_result.camera.label}: {camera_state}"
+            if defect_names:
+                camera_detail += f" ({', '.join(defect_names)})"
+            elif camera_result.error:
+                camera_detail += f" ({camera_result.error})"
+            camera_summaries.append(camera_detail)
+        if camera_summaries:
+            details += "; " + "; ".join(camera_summaries)
         self._append_log(
             f"Крышка {result.lid_id}: {state}; обработка камер {result.processing_sum_ms:.1f} ms; "
             f"цикл {result.elapsed_ms:.1f} ms{details}"
         )
 
+    def _on_quality_write_finished(self, future, lid_id: int, code: int) -> None:
+        try:
+            future.result()
+        except Exception as exc:  # noqa: BLE001
+            self.coordinator.errorRaised.emit(
+                f"Крышка {lid_id}: ошибка отправки качества в модуль: {exc}"
+            )
+        else:
+            logger.info("Крышка %s: код качества %s записан в модуль", lid_id, code)
+
     def _on_stream_failed(self, camera: CameraType, message: str) -> None:
         row = self._row_for(camera)
-        self._append_log(f"{camera.label}: {message}")
+        self._append_error(f"{camera.label}: {message}")
         tile = self.tiles[row]
         if tile.is_streaming():
             tile.blockSignals(True)
@@ -741,14 +795,22 @@ class HomePage(QWidget):
         if self.local_config is None:
             return
         for row, camera in enumerate(CAMERA_TYPES):
-            self.local_config.set_selections(
-                camera,
-                {
-                    "recipe": self.assignments.get_selected_recipe_name(row),
-                    "detector": self.assignments.get_selected_detector_name(row),
-                    "camera": self.assignments.get_selected_camera_setting_name(row),
-                },
-            )
+            selected = {
+                "recipe": self.assignments.get_selected_recipe_name(row),
+                "detector": self.assignments.get_selected_detector_name(row),
+                "camera": self.assignments.get_selected_camera_setting_name(row),
+            }
+            captions = {
+                "recipe": "рецепт",
+                "detector": "настройки детектора",
+                "camera": "настройки камеры",
+            }
+            for kind, name in selected.items():
+                if self.local_config.selection_for(camera, kind) != name:
+                    self._append_log(
+                        f"{camera.label}: выбраны {captions[kind]} «{name or 'не выбраны'}»"
+                    )
+            self.local_config.set_selections(camera, selected)
 
     def get_selected_recipe_name(self, camera_type: CameraType) -> str | None:
         try:

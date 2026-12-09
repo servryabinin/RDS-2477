@@ -1,6 +1,7 @@
 """Быстрая настройка детекторов на главной странице."""
 from __future__ import annotations
 
+import logging
 from typing import Callable
 
 from PySide6.QtCore import Qt, Signal
@@ -27,6 +28,8 @@ from Settings import (
 
 from ..theme import em
 from ..widgets import WheelSafeComboBox, dspin, spin
+
+logger = logging.getLogger("CapWatcher.Detectors.QuickSetup")
 
 
 def _param_table(rows: list[tuple[str, QWidget]]) -> QTableWidget:
@@ -328,9 +331,17 @@ class QuickDetectorSetup(QWidget):
                 self.underfill_corrugations.value()
             )
             self.repo.save(settings)
+            logger.info(
+                "Обновлена быстрая настройка детекторов %s для камеры %s",
+                settings.name,
+                camera.label,
+            )
             self.settingsSaved.emit(camera, settings.name)
         except Exception:
-            pass
+            logger.exception(
+                "Не удалось сохранить быструю настройку детекторов для камеры %s",
+                camera.label,
+            )
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
