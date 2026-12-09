@@ -200,8 +200,11 @@ class HomePage(QWidget):
         camera_grid.setVerticalSpacing(em(0.45))
 
         self.tiles: list[CameraTile] = []
+        self.camera_grid = camera_grid
+        self._expanded_camera: CameraType | None = None
         for index, camera in enumerate(CAMERA_TYPES):
             tile = CameraTile(camera, self.cameras.config.serial_for(camera))
+            tile.clicked.connect(self._toggle_camera_expansion)
             tile.streamChanged.connect(
                 lambda enabled, row=index: self._on_stream_changed(row, enabled)
             )
@@ -315,12 +318,14 @@ class HomePage(QWidget):
         self.assignments.selectionChanged.connect(self._save_assignments)
         self.assignments.selectionChanged.connect(self._reload_inspection_configs)
         self._reload_inspection_configs()
+        self.quick_setup.settingsSaved.connect(self._on_quick_detector_saved)
 
         # Глобальные кнопки управляют всеми камерами.
         self.assignments.startAll.connect(self.start_all_streams)
         self.assignments.stopAll.connect(self.stop_all_streams)
         self.assignments.analysisAllOn.connect(self.enable_all_analysis)
         self.assignments.analysisAllOff.connect(self.disable_all_analysis)
+        self.assignments.outputChanged.connect(self._on_output_mode_changed)
 
         # Реальное подключение камер (MVS SDK) и кадры в пикчер-боксы.
         self.cameras.frameReady.connect(self._on_frame)
@@ -348,8 +353,41 @@ class HomePage(QWidget):
         self._bottom_layout.setStretch(0, 3 if self._journal_expanded else 1)
         self._bottom_layout.setStretch(1, 2)
 
+    def _toggle_camera_expansion(self, camera: CameraType) -> None:
+        if self._expanded_camera == camera:
+            for tile in self.tiles:
+                self.camera_grid.removeWidget(tile)
+                tile.set_expanded(False)
+                tile.setVisible(True)
+            for index, tile in enumerate(self.tiles):
+                self.camera_grid.addWidget(tile, index // 2, index % 2)
+            for column in range(2):
+                self.camera_grid.setColumnStretch(column, 1)
+            for row in range(3):
+                self.camera_grid.setRowStretch(row, 1)
+            self._expanded_camera = None
+            return
+
+        selected = self.tiles[self._row_for(camera)]
+        for tile in self.tiles:
+            self.camera_grid.removeWidget(tile)
+            tile.set_expanded(tile is selected)
+            tile.setVisible(tile is selected)
+        self.camera_grid.addWidget(selected, 0, 0, 3, 2)
+        self.camera_grid.setColumnStretch(0, 1)
+        self.camera_grid.setColumnStretch(1, 0)
+        for row in range(3):
+            self.camera_grid.setRowStretch(row, 1)
+        self._expanded_camera = camera
+
+    def _on_output_mode_changed(self, row: int, mode: str) -> None:
+        if mode != "Все" and 0 <= row < len(self.tiles):
+            self.tiles[row].image.clear_image()
+
     def _on_frame(self, camera: CameraType, image) -> None:
         row = self._row_for(camera)
+        if self.assignments.get_selected_output_mode(row) != "Все":
+            return
         self.tiles[row].image.setSourcePixmap(pixmap_from_array(image))
 
     def save_inspection_image(
@@ -432,6 +470,9 @@ class HomePage(QWidget):
         if camera_type is not None:
             self._load_inspection_config(camera_type)
 
+    def _on_quick_detector_saved(self, camera: CameraType, _name: str) -> None:
+        self._load_inspection_config(camera)
+
     def enabled_defects(self, camera: str) -> set[str]:
         """Дефекты, обработка которых включена для указанной камеры."""
         view = self.results_views.get(camera)
@@ -476,9 +517,17 @@ class HomePage(QWidget):
         self.statistics.record_camera(result)
         self._update_camera_statistics(result.camera)
         self._update_global_defect_statistics()
-        self.tiles[self._row_for(result.camera)].image.setSourcePixmap(
-            pixmap_from_array(result.annotated_image)
+        row = self._row_for(result.camera)
+        mode = self.assignments.get_selected_output_mode(row)
+        show_result = (
+            mode == "Все"
+            or (mode == "Только NG" and result.is_ng)
+            or (mode == "Только OK" and not result.is_ng)
         )
+        if show_result:
+            self.tiles[row].image.setSourcePixmap(pixmap_from_array(result.annotated_image))
+        else:
+            self.tiles[row].image.clear_image()
 
     def _update_camera_statistics(self, camera: CameraType) -> None:
         stats = self.statistics.cameras[camera]
@@ -510,6 +559,7 @@ class HomePage(QWidget):
 
     def _on_lid_result(self, result) -> None:
         self.statistics.record_lid(result)
+        self._update_global_defect_statistics()
         accepted = result.quality_code == 1
         overall = self.statistics.overall
         total = overall.lids_total
@@ -522,14 +572,17 @@ class HomePage(QWidget):
         )):
             common.set_value(row, value)
         category = "OK" if accepted else "NG"
-        for camera_result in result.cameras.values():
-            try:
-                self.save_inspection_image(
-                    camera_result.camera, camera_result.annotated_image, category
-                )
-            except OSError as exc:
-                self._append_log(f"Крышка {result.lid_id}: не удалось сохранить кадр: {exc}")
-        if result.quality_code in (1, 2):
+        if result.quality_output_enabled:
+            for camera_result in result.cameras.values():
+                try:
+                    self.save_inspection_image(
+                        camera_result.camera, camera_result.annotated_image, category
+                    )
+                except OSError as exc:
+                    self._append_log(
+                        f"Крышка {result.lid_id}: не удалось сохранить кадр: {exc}"
+                    )
+        if result.quality_output_enabled and result.quality_code in (1, 2):
             module = self.active_module
             module_settings = getattr(module, "settings", None)
             if module is not None and module.connected and module_settings and module_settings.quality_register > 0:

@@ -6,8 +6,8 @@
 """
 from __future__ import annotations
 
-from PySide6.QtCore import QPoint, QRect, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QPixmap
+from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QCursor, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -322,6 +322,7 @@ class HeaderBar(QFrame):
 class CameraTile(QFrame):
     streamChanged = Signal(bool)
     analysisChanged = Signal(bool)
+    clicked = Signal(object)
 
     def __init__(
         self,
@@ -335,6 +336,9 @@ class CameraTile(QFrame):
         self._stream = False
         self._analysis = False
         self._external_lock = False
+        self.setMouseTracking(True)
+        self.setProperty("hovered", False)
+        self.setProperty("expanded", False)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(em(0.35), em(0.35), em(0.35), em(0.35))
@@ -343,9 +347,13 @@ class CameraTile(QFrame):
         title_label = QLabel(f"{camera.label} - {serial_number or '—'}")
         title_label.setObjectName("CameraTitle")
         title_label.setToolTip(serial_number or "Серийный номер не задан")
+        title_label.installEventFilter(self)
+        title_label.setCursor(Qt.CursorShape.PointingHandCursor)
         layout.addWidget(title_label)
 
         self.image = AspectImage()
+        self.image.installEventFilter(self)
+        self.image.setCursor(Qt.CursorShape.PointingHandCursor)
         layout.addWidget(self.image, 1)
 
         footer = QHBoxLayout()
@@ -373,6 +381,46 @@ class CameraTile(QFrame):
 
     def is_locked(self) -> bool:
         return self._external_lock
+
+    def set_expanded(self, expanded: bool) -> None:
+        self.setProperty("expanded", expanded)
+        self.style().unpolish(self)
+        self.style().polish(self)
+
+    def _set_hovered(self, hovered: bool) -> None:
+        if self.property("hovered") == hovered:
+            return
+        self.setProperty("hovered", hovered)
+        self.style().unpolish(self)
+        self.style().polish(self)
+
+    def eventFilter(self, watched, event):  # noqa: N802 (Qt API)
+        if event.type() == QEvent.Type.Enter:
+            self._set_hovered(True)
+        elif event.type() == QEvent.Type.Leave:
+            self._set_hovered(self.rect().contains(self.mapFromGlobal(QCursor.pos())))
+        elif (
+            event.type() == QEvent.Type.MouseButtonRelease
+            and event.button() == Qt.MouseButton.LeftButton
+        ):
+            self.clicked.emit(self.camera)
+            return True
+        return super().eventFilter(watched, event)
+
+    def enterEvent(self, event) -> None:  # noqa: N802 (Qt API)
+        self._set_hovered(True)
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:  # noqa: N802 (Qt API)
+        self._set_hovered(False)
+        super().leaveEvent(event)
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802 (Qt API)
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit(self.camera)
+            event.accept()
+            return
+        super().mousePressEvent(event)
 
     def _refresh_controls(self) -> None:
         self.stream_button.setEnabled(
@@ -808,6 +856,7 @@ class AssignmentsPanel(QWidget):
     analysisAllOn = Signal()
     analysisAllOff = Signal()
     selectionChanged = Signal()
+    outputChanged = Signal(int, str)
 
     def __init__(self, cameras: list[str], parent=None) -> None:
         super().__init__(parent)
@@ -816,6 +865,7 @@ class AssignmentsPanel(QWidget):
         self.recipe_combos: list[QComboBox] = []
         self.detector_combos: list[QComboBox] = []
         self.camera_setting_combos: list[QComboBox] = []
+        self.output_combos: list[QComboBox] = []
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -884,9 +934,12 @@ class AssignmentsPanel(QWidget):
             self.camera_setting_combos.append(camera_box)
             self.table.setCellWidget(row, 3, self._wrap_combo(camera_box))
 
-            self.table.setCellWidget(
-                row, 4, self._wrap_combo(self._make_combo(["Все", "Только OK", "Только NG"]))
+            output_box = self._make_combo(["Все", "Только OK", "Только NG"])
+            output_box.currentTextChanged.connect(
+                lambda mode, camera_row=row: self.outputChanged.emit(camera_row, mode)
             )
+            self.output_combos.append(output_box)
+            self.table.setCellWidget(row, 4, self._wrap_combo(output_box))
 
         layout.addWidget(self.table, 1)
 
@@ -965,6 +1018,12 @@ class AssignmentsPanel(QWidget):
             return None
         box = self.camera_setting_combos[row]
         return box.currentText() if box.count() else None
+
+    def get_selected_output_mode(self, row: int) -> str:
+        if row < 0 or row >= len(self.output_combos):
+            return "Все"
+        box = self.output_combos[row]
+        return box.currentText() if box.count() else "Все"
 
     def _toggle_streams(self) -> None:
         if self._streams_on:

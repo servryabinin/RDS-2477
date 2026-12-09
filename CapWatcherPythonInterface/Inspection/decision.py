@@ -1,8 +1,6 @@
 """Правило итогового качества крышки и кода для ПР-модуля."""
 from __future__ import annotations
 
-from Enums import CAMERA_TYPES
-
 from .models import LidInspectionResult, LidStatus
 
 
@@ -11,11 +9,12 @@ class QualityDecision:
     BAD = 2
 
     def decide(self, lid: LidInspectionResult, incomplete: bool) -> LidInspectionResult:
-        complete_views = len(lid.cameras) == len(CAMERA_TYPES)
+        expected = lid.expected_cameras
+        complete_views = bool(expected) and expected.issubset(lid.cameras)
         is_good = (
             not incomplete
             and complete_views
-            and all(result is not None and not result.is_ng for result in lid.cameras.values())
+            and all(not lid.cameras[camera].is_ng for camera in expected)
         )
         lid.status = LidStatus.INCOMPLETE if incomplete else LidStatus.COMPLETE
         lid.quality_code = self.GOOD if is_good else self.BAD

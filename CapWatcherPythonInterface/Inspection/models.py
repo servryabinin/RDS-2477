@@ -54,8 +54,10 @@ class CameraInspectionResult:
 class LidInspectionResult:
     lid_id: int
     cameras: dict[CameraType, CameraInspectionResult] = field(default_factory=dict)
+    expected_cameras: frozenset[CameraType] = field(default_factory=frozenset)
     status: LidStatus = LidStatus.PENDING
     quality_code: int | None = None
+    quality_output_enabled: bool = False
     elapsed_ms: float = 0.0
     processing_sum_ms: float = 0.0
     errors: list[str] = field(default_factory=list)

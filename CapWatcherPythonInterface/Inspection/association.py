@@ -4,6 +4,8 @@ from __future__ import annotations
 import time
 from collections import deque
 
+from Enums import CameraType
+
 from .models import CameraInspectionResult, LidInspectionResult
 
 LID_ASSOCIATION_TIMEOUT_SECONDS = 10.0
@@ -20,10 +22,14 @@ class LidAssociationService:
         self._finalized: set[int] = set()
         self._finalized_order: deque[int] = deque()
 
-    def add(self, result: CameraInspectionResult) -> LidInspectionResult | None:
+    def add(
+        self, result: CameraInspectionResult,
+        expected_cameras: frozenset[CameraType],
+    ) -> LidInspectionResult | None:
         if result.lid_id in self._finalized:
             return None
         lid = self._pending.setdefault(result.lid_id, LidInspectionResult(result.lid_id))
+        lid.expected_cameras = expected_cameras
         captured_at = result.captured_monotonic_ns / 1_000_000_000
         self._first_seen.setdefault(result.lid_id, captured_at or time.monotonic())
         lid.cameras[result.camera] = result

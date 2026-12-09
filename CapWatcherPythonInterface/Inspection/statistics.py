@@ -37,25 +37,37 @@ class StatisticsService:
     def record_camera(self, result: CameraInspectionResult) -> None:
         scope = self.cameras[result.camera]
         self._record_frame(scope, result)
-        self._record_frame(self.overall, result)
+        self._record_frame(self.overall, result, update_defect_times=False)
 
     @staticmethod
-    def _record_frame(scope: ScopeStatistics, result: CameraInspectionResult) -> None:
+    def _record_frame(
+        scope: ScopeStatistics, result: CameraInspectionResult,
+        *, update_defect_times: bool = True,
+    ) -> None:
         scope.total += 1
-        scope.processing_ms += result.processing_ms
+        scope.processing_ms = result.processing_ms
         if result.is_ng:
             scope.ng += 1
         else:
             scope.ok += 1
+        if update_defect_times:
+            for defect in DefectType:
+                scope.defect_times_ms[defect] = 0.0
         for defect, check in result.checks.items():
             scope.defect_attempts[defect] += 1
-            scope.defect_times_ms[defect] += check.elapsed_ms
+            if update_defect_times:
+                scope.defect_times_ms[defect] = check.elapsed_ms
             if check.status is DefectStatus.NG:
                 scope.defect_counts[defect] += 1
 
     def record_lid(self, result: LidInspectionResult) -> None:
         self.overall.lids_total += 1
-        self.overall.lid_processing_ms += result.processing_sum_ms
+        self.overall.lid_processing_ms = result.processing_sum_ms
+        latest_defect_times = {defect: 0.0 for defect in DefectType}
+        for camera_result in result.cameras.values():
+            for defect, check in camera_result.checks.items():
+                latest_defect_times[defect] += check.elapsed_ms
+        self.overall.defect_times_ms.update(latest_defect_times)
         if result.quality_code == 1:
             self.overall.lids_ok += 1
         else:

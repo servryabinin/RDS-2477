@@ -37,6 +37,8 @@ class InspectionCoordinator(QObject):
 
     def set_active(self, camera: CameraType, active: bool) -> None:
         if active:
+            if camera not in self._active:
+                self._association.discard_pending()
             self._active.add(camera)
         else:
             self._active.discard(camera)
@@ -69,18 +71,21 @@ class InspectionCoordinator(QObject):
 
     def _on_frame_processed(self, result: CameraInspectionResult) -> None:
         self.cameraResultReady.emit(result)
-        if self._active != set(CAMERA_TYPES):
+        if not self._active or result.camera not in self._active:
             return
-        lid = self._association.add(result)
-        if lid is not None and len(lid.cameras) == len(CAMERA_TYPES):
+        expected = frozenset(self._active)
+        lid = self._association.add(result, expected)
+        if lid is not None and expected.issubset(lid.cameras):
             complete = self._association.pop_complete(lid.lid_id)
             if complete is not None:
+                complete.quality_output_enabled = expected == frozenset(CAMERA_TYPES)
                 self.lidResultReady.emit(self._decision.decide(complete, incomplete=False))
 
     def _expire_old(self) -> None:
-        if self._active != set(CAMERA_TYPES):
+        if not self._active:
             return
         for lid in self._association.expire():
+            lid.quality_output_enabled = self._active == set(CAMERA_TYPES)
             self.lidResultReady.emit(self._decision.decide(lid, incomplete=True))
 
     def close(self) -> None:

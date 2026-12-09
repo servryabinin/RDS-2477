@@ -122,6 +122,8 @@ QFrame#CameraTile, QFrame#StageCard {{
     border: 1px solid {BORDER};
     border-radius: 10px;
 }}
+QFrame#CameraTile[hovered="true"] {{ border-color: {ACCENT_LIGHT}; }}
+QFrame#CameraTile[expanded="true"] {{ border: 2px solid {ACCENT}; }}
 QFrame#SectionBody {{
     background: transparent;
     border: none;
