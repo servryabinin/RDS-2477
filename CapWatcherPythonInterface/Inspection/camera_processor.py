@@ -3,21 +3,22 @@ from __future__ import annotations
 
 import time
 
-import cv2
 import numpy as np
 
-from Enums import CAMERA_TYPES, CameraType
+from Enums import CAMERA_TYPES, CameraType, DefectType
 
 from .config import CameraInspectionConfig
 from .contours import CameraContourRegistry
 from .detectors import DetectorRegistry
 from .models import CameraInspectionResult, FramePacket
+from .renderer import InspectionImageRenderer
 
 
 class CameraFrameProcessor:
     def __init__(self, contours: CameraContourRegistry, detectors: DetectorRegistry) -> None:
         self.contours = contours
         self.detectors = detectors
+        self.renderer = InspectionImageRenderer()
 
     def process(
         self, packet: FramePacket, config: CameraInspectionConfig,
@@ -36,7 +37,13 @@ class CameraFrameProcessor:
                 error = "Не найден контур крышки"
             else:
                 contour_found = True
-                cv2.drawContours(annotated, [contour_result.contour], -1, (0, 0, 255), 2)
+                if DefectType.OBLOY in config.enabled_defects:
+                    self.renderer.draw_obloy_search_zone(
+                        annotated,
+                        contour_result.contour,
+                        config.detectors.obloy,
+                    )
+                self.renderer.draw_contour(annotated, contour_result.contour)
                 checks = self.detectors.check_enabled(
                     camera, image, contour_result, config.detectors,
                     config.enabled_defects, annotated,

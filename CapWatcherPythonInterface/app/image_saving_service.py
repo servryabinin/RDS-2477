@@ -175,8 +175,15 @@ class ImageSavingService:
             saved: list[Path] = []
             for path in destinations:
                 path.parent.mkdir(parents=True, exist_ok=True)
-                if not cv2.imwrite(str(path), image):
-                    raise OSError(f"Не удалось записать изображение: {path}")
+                encoded_ok, encoded = cv2.imencode(".jpg", image)
+                if not encoded_ok:
+                    raise OSError(f"Не удалось закодировать изображение: {path}")
+                try:
+                    path.write_bytes(encoded.tobytes())
+                except OSError as exc:
+                    raise OSError(
+                        f"Не удалось записать изображение: {path}: {exc}"
+                    ) from exc
                 saved.append(path)
             return saved
 

@@ -804,7 +804,7 @@ class SettingsPage(QWidget):
         connection_panel.body.addWidget(connection_host)
         panel.body.addWidget(connection_panel)
 
-        self.module_table = QTableWidget(9, 3)
+        self.module_table = QTableWidget(10, 3)
         self.module_table.setObjectName("ParametersTable")
         self.module_table.setHorizontalHeaderLabels(
             ["Камера / параметр", "Расстояние от датчика, тики", "Регистр"]
@@ -834,6 +834,7 @@ class SettingsPage(QWidget):
             "Отбраковщик",
             "Отбраковщик вкл/выкл",
             "Звуковой сигнал вкл/выкл",
+            "Качество",
         ]
         for row, title in enumerate(table_rows):
             item = QTableWidgetItem(title)
@@ -846,6 +847,14 @@ class SettingsPage(QWidget):
                 self.module_table.setCellWidget(row, 2, register)
                 key = "Отбраковщик" if row == len(CAMERAS) else title
                 self.module_camera_values[key] = (distance, register)
+            elif title == "Качество":
+                self.module_quality_register = spin(0, 0, 65_535)
+                self.module_quality_register.setToolTip(
+                    "Holding-регистр для значения 1 = OK, 2 = NG"
+                )
+                self.module_table.setCellWidget(
+                    row, 2, self.module_quality_register
+                )
             else:
                 state = checkbox("", row == len(CAMERAS) + 1)
                 self.module_table.setCellWidget(row, 1, state)
@@ -870,10 +879,6 @@ class SettingsPage(QWidget):
         self.apply_module_button.setMinimumHeight(em(1.9))
         self.apply_module_button.clicked.connect(self._apply_module_settings)
         apply_row = QHBoxLayout()
-        apply_row.addWidget(QLabel("Регистр качества:"))
-        self.module_quality_register = spin(0, 0, 65_535)
-        self.module_quality_register.setToolTip("Holding-регистр для значения 1 = OK, 2 = NG")
-        apply_row.addWidget(self.module_quality_register)
         apply_row.addWidget(self.apply_module_button, 1)
         panel.body.addLayout(apply_row)
         self._refresh_module_profiles()
