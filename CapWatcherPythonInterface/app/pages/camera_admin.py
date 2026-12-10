@@ -22,6 +22,7 @@ class CameraAdminPage(QWidget):
         super().__init__(parent)
         self.config = config
         self.camera_manager = camera_manager
+        self.has_pending_changes = False
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(em(0.45))
@@ -106,6 +107,7 @@ class CameraAdminPage(QWidget):
         except (ValueError, OSError) as exc:
             QMessageBox.warning(self, "Администрирование камер", str(exc))
             return
+        self.has_pending_changes = True
         self._refresh_assignments()
 
     def _remove_camera(self) -> None:
@@ -121,4 +123,5 @@ class CameraAdminPage(QWidget):
         if QMessageBox.question(self, "Удалить камеру", f"Удалить назначение «{camera.label}»? Выбранные для неё рецепт и настройки будут забыты.") != QMessageBox.StandardButton.Yes:
             return
         self.config.remove_camera(camera)
+        self.has_pending_changes = True
         self._refresh_assignments()

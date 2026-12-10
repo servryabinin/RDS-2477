@@ -1,8 +1,18 @@
 """Главное окно CapWatcher."""
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
+from PySide6.QtCore import QProcess
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import QMainWindow, QTabWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QMessageBox,
+    QMainWindow,
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,
+)
 
 from Settings import LocalConfig
 
@@ -54,7 +64,6 @@ class MainWindow(QMainWindow):
         self.logs = LogsPage()
         self.about = AboutPage()
         self.camera_admin = CameraAdminPage(self.local_config, self.cameras)
-        self.tabs.currentChanged.connect(self._on_tab_changed)
         self.settings.moduleConnected.connect(self.home.set_module_connected)
 
         self.recipes.set_home(self.home)
@@ -69,10 +78,14 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self.home, "Главная")
         self.tabs.addTab(self.recipes, "Рецепты")
         self.tabs.addTab(self.detectors, "Детекторы")
-        self.tabs.addTab(self.settings, "Настройки камер и модуля")
         self.tabs.addTab(self.camera_admin, "Администрирование камер")
+        self.tabs.addTab(self.settings, "Настройки камер и модуля")
         self.tabs.addTab(self.logs, "Журнал событий")
         self.tabs.addTab(self.about, "О нас")
+        self._last_tab_index = self.tabs.currentIndex()
+        self._restoring_tab = False
+        self._restart_requested = False
+        self.tabs.currentChanged.connect(self._on_tab_changed)
 
         # Небольшие поля вокруг рабочей области: карточки «плавают» на фоне.
         tabs_host = QWidget()
@@ -95,6 +108,37 @@ class MainWindow(QMainWindow):
             self.move(frame.topLeft())
 
     def _on_tab_changed(self, index: int) -> None:
+        if self._restoring_tab:
+            self._restoring_tab = False
+            self._last_tab_index = index
+            return
+
+        previous_index = self._last_tab_index
+        admin_index = self.tabs.indexOf(self.camera_admin)
+        if (
+            previous_index == admin_index
+            and index != admin_index
+            and self.camera_admin.has_pending_changes
+        ):
+            answer = QMessageBox.question(
+                self,
+                "Изменения камер",
+                "Состав камер изменён. Чтобы новые назначения применились ко "
+                "всем страницам и обработчикам, рекомендуется перезапустить "
+                "приложение. Перезапустить сейчас?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.Yes,
+            )
+            if answer == QMessageBox.StandardButton.Yes:
+                self._restart_requested = True
+                self.close()
+                return
+
+            self._restoring_tab = True
+            self.tabs.setCurrentIndex(previous_index)
+            return
+
+        self._last_tab_index = index
         if self.tabs.widget(index) is self.logs:
             self.logs.refresh()
 
@@ -102,4 +146,21 @@ class MainWindow(QMainWindow):
         self.home.coordinator.close()
         self.settings.disconnect_active_module()
         self.cameras.shutdown()
+        if self._restart_requested:
+            if getattr(sys, "frozen", False):
+                program = sys.executable
+                arguments = sys.argv[1:]
+            else:
+                program = sys.executable
+                arguments = [str(Path(sys.argv[0]).resolve()), *sys.argv[1:]]
+            started = QProcess.startDetached(program, arguments, str(Path.cwd()))
+            if isinstance(started, tuple):
+                started = started[0]
+            if not started:
+                QMessageBox.warning(
+                    self,
+                    "Перезапуск приложения",
+                    "Не удалось запустить новую копию приложения. "
+                    "Запустите его вручную, чтобы применить изменения камер.",
+                )
         super().closeEvent(event)
