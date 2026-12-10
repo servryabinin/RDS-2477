@@ -53,21 +53,8 @@ class CameraType:
 
 
 # Константы нужны настройкам по умолчанию и для чтения старых конфигураций.
-CameraType.BOTTOM_CAMERA_1 = CameraType("BottomCamera1", "Верхняя камера 1", CameraKind.TOP)
-CameraType.BOTTOM_CAMERA_2 = CameraType("BottomCamera2", "Верхняя камера 2", CameraKind.TOP)
-CameraType.FRONT_CAMERA_1 = CameraType("FrontCamera1", "Боковая камера 1", CameraKind.SIDE)
-CameraType.FRONT_CAMERA_2 = CameraType("FrontCamera2", "Боковая камера 2", CameraKind.SIDE)
-CameraType.FRONT_CAMERA_3 = CameraType("FrontCamera3", "Боковая камера 3", CameraKind.SIDE)
-CameraType.FRONT_CAMERA_4 = CameraType("FrontCamera4", "Боковая камера 4", CameraKind.SIDE)
-
-CAMERA_TYPES: list[CameraType] = [
-    CameraType.BOTTOM_CAMERA_1,
-    CameraType.BOTTOM_CAMERA_2,
-    CameraType.FRONT_CAMERA_1,
-    CameraType.FRONT_CAMERA_2,
-    CameraType.FRONT_CAMERA_3,
-    CameraType.FRONT_CAMERA_4,
-]
+DEFAULT_CAMERA = CameraType("Camera_unassigned", "Камера не назначена")
+CAMERA_TYPES: list[CameraType] = []
 
 
 def build_camera_catalog(records: list[dict]) -> list[CameraType]:

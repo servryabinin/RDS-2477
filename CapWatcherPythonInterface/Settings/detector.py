@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from Enums import CameraType, CapType
+from Enums import DEFAULT_CAMERA, CameraType, CapType
 from ImageProcessing.DefectProcessor import (
     InclusionDefectSettings,
     ObloyDefectSettings,
@@ -49,7 +49,7 @@ class DetectorSettings:
     """Полные настройки детекторов для одной камеры."""
 
     name: str = "Стандартные настройки"
-    camera_type: CameraType = CameraType.BOTTOM_CAMERA_1
+    camera_type: CameraType = DEFAULT_CAMERA
     ovality: OvalityDefectSettings = field(default_factory=OvalityDefectSettings)
     inclusion: InclusionDefectSettings = field(default_factory=InclusionDefectSettings)
     paint: PaintDefectSettings = field(default_factory=PaintDefectSettings)
@@ -213,7 +213,7 @@ def _camera_type_from_dict(data: Mapping[str, Any]) -> CameraType:
             return CameraType.from_code(value)
         except ValueError:
             pass
-    return CameraType.BOTTOM_CAMERA_1
+    return DEFAULT_CAMERA
 
 
 def _cap_type_from_value(value: Any) -> CapType:

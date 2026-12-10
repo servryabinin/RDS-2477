@@ -632,9 +632,10 @@ class StatusTable(QTableWidget):
 
         vertical = self.verticalHeader()
         vertical.setVisible(False)
-        vertical.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        vertical.setMinimumSectionSize(em(1.4))
-        vertical.setDefaultSectionSize(em(1.8))
+        vertical.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
+        vertical.setMinimumSectionSize(em(2.4))
+        vertical.setDefaultSectionSize(em(2.4))
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
 
         for index, (name, connection, state) in enumerate(rows):
             self.setItem(index, 0, QTableWidgetItem(name))
@@ -914,9 +915,10 @@ class AssignmentsPanel(QWidget):
 
         vertical = self.table.verticalHeader()
         vertical.setVisible(False)
-        vertical.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        vertical.setMinimumSectionSize(em(1.4))
-        vertical.setDefaultSectionSize(em(1.8))
+        vertical.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
+        vertical.setMinimumSectionSize(em(2.4))
+        vertical.setDefaultSectionSize(em(2.4))
+        self.table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
 
         for row, camera in enumerate(cameras):
             camera_item = QTableWidgetItem(camera)
@@ -955,7 +957,7 @@ class AssignmentsPanel(QWidget):
     def _make_combo(self, options: list[str]) -> QComboBox:
         box = WheelSafeComboBox()
         box.addItems(options)
-        box.setMaximumHeight(em(1.8))
+        box.setMaximumHeight(em(1.9))
         return box
 
     def _wrap_combo(self, box: QComboBox) -> QWidget:

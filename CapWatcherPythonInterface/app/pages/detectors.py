@@ -34,6 +34,7 @@ from ImageProcessing.DefectProcessor import (
 
 from Settings import (
     DefectType,
+    DEFAULT_CAMERA,
     CAMERA_TYPES,
     DETECTOR_SETTINGS_KIND,
     CameraType,
@@ -169,7 +170,7 @@ class DetectorsPage(QWidget):
 
     def _current_camera(self) -> CameraType:
         value = self.camera_combo.currentData()
-        return value if isinstance(value, CameraType) else CameraType.BOTTOM_CAMERA_1
+        return value if isinstance(value, CameraType) else DEFAULT_CAMERA
 
     def _on_camera_changed(self, _index: int) -> None:
         if self._suspend:

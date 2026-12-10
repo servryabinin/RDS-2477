@@ -213,7 +213,8 @@ class StartupInitializer(QObject):
         self._pending_cameras = set()
         self._camera_results: dict[object, tuple[bool, str]] = {}
         self._completed_steps = 0
-        self._total_steps = len(CAMERA_TYPES) + len(COMPONENTS) - 1
+        # Реальный каталог камер загружается в MainWindow из local_config.json.
+        self._total_steps = len(COMPONENTS) + 1
         self._camera_timeout = QTimer(self)
         self._camera_timeout.setSingleShot(True)
         self._camera_timeout.timeout.connect(self._on_camera_timeout)
@@ -244,6 +245,7 @@ class StartupInitializer(QObject):
         try:
             self.main_window = self.build_main_window()
             self.camera_manager = self.main_window.cameras
+            self._total_steps = len(CAMERA_TYPES) + len(COMPONENTS) - 1
         except Exception as exc:  # noqa: BLE001
             logger.exception("Не удалось подготовить главное окно")
             self.splash.set_component("module", "failed", f"Ошибка инициализации: {exc}")

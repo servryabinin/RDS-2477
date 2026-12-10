@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Mapping
 
-from Enums import CameraType
+from Enums import DEFAULT_CAMERA, CameraType
 
 from .folders import CAMERA_SETTINGS_FOLDER
 from .json_store import JsonSettingsStore, sanitize_file_stem
@@ -23,7 +23,7 @@ class CameraSettings:
     """Сохранённый набор значений параметров одной камеры."""
 
     name: str = "Стандартные настройки"
-    camera_type: CameraType = CameraType.BOTTOM_CAMERA_1
+    camera_type: CameraType = DEFAULT_CAMERA
     parameters: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -48,7 +48,7 @@ class CameraSettings:
                 for node_id, value in raw_parameters.items()
             }
 
-        camera_type = CameraType.BOTTOM_CAMERA_1
+        camera_type = DEFAULT_CAMERA
         raw_camera = data.get("CameraType")
         if isinstance(raw_camera, str) and raw_camera:
             try:

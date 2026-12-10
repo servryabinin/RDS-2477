@@ -23,7 +23,7 @@ class InspectionCoordinator(QObject):
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self._pool = ThreadPoolExecutor(
-            max_workers=len(CAMERA_TYPES), thread_name_prefix="inspect"
+            max_workers=max(1, len(CAMERA_TYPES)), thread_name_prefix="inspect"
         )
         self._processors = CameraProcessorRegistry()
         self._association = LidAssociationService()

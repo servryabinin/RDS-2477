@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 
 from Settings import (
     CAMERA_TYPES,
+    DEFAULT_CAMERA,
     CameraType,
     DefectType,
     DetectorSettings,
@@ -223,7 +224,7 @@ class QuickDetectorSetup(QWidget):
     def _current_camera(self) -> CameraType:
         value = self.camera_combo.currentData()
         return value if isinstance(value, CameraType) else (
-            CAMERA_TYPES[0] if CAMERA_TYPES else CameraType.BOTTOM_CAMERA_1
+            CAMERA_TYPES[0] if CAMERA_TYPES else DEFAULT_CAMERA
         )
 
     def _settings_for_camera(self, camera: CameraType) -> DetectorSettings:

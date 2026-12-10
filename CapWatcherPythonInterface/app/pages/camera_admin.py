@@ -33,8 +33,13 @@ class CameraAdminPage(QWidget):
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
-        self.table.setShowGrid(False)
-        self.table.verticalHeader().setVisible(False)
+        self.table.setShowGrid(True)
+        self.table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        vertical = self.table.verticalHeader()
+        vertical.setVisible(False)
+        vertical.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
+        vertical.setMinimumSectionSize(em(2.4))
+        vertical.setDefaultSectionSize(em(2.4))
         self.table.horizontalHeader().setStretchLastSection(True)
         for column in range(3):
             self.table.horizontalHeader().setSectionResizeMode(column, QHeaderView.ResizeMode.Stretch)
@@ -74,9 +79,14 @@ class CameraAdminPage(QWidget):
         assignments = self.config.camera_assignments
         self.table.setRowCount(len(assignments))
         for row, (camera, serial) in enumerate(assignments):
-            self.table.setItem(row, 0, QTableWidgetItem(camera.label))
-            self.table.setItem(row, 1, QTableWidgetItem(serial))
-            self.table.setItem(row, 2, QTableWidgetItem("Верхняя" if camera.kind is CameraKind.TOP else "Боковая"))
+            for column, value in enumerate((
+                camera.label,
+                serial,
+                "Верхняя" if camera.kind is CameraKind.TOP else "Боковая",
+            )):
+                item = QTableWidgetItem(value)
+                item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+                self.table.setItem(row, column, item)
         current = self.serial_combo.currentData()
         self.serial_combo.clear()
         for serial in self.camera_manager.available_serials():

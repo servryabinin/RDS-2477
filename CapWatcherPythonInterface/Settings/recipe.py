@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from Enums import CameraType, CapType
+from Enums import DEFAULT_CAMERA, CameraType, CapType
 from ImageProcessing.ContourProcessor.contour import CapRecipeParams
 
 from .folders import RECIPE_SETTINGS_FOLDER
@@ -18,7 +18,7 @@ class RecipeSettings:
     """Полные настройки рецепта для одной камеры."""
 
     name: str = "DefaultRecipe"
-    camera_type: CameraType = CameraType.BOTTOM_CAMERA_1
+    camera_type: CameraType = DEFAULT_CAMERA
     caps_color: int = 100
     window: int = 5
     morph_size: int = 3
@@ -166,7 +166,7 @@ def _camera_type_from_dict(data: Mapping[str, Any]) -> CameraType:
             return CameraType.from_code(value)
         except ValueError:
             pass
-    return CameraType.BOTTOM_CAMERA_1
+    return DEFAULT_CAMERA
 
 
 def _clamp_int(value: Any, minimum: int, maximum: int) -> int:

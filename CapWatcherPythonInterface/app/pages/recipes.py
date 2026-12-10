@@ -35,6 +35,7 @@ from ImageProcessing.ContourProcessor import (
 )
 from Settings import (
     CAMERA_TYPES,
+    DEFAULT_CAMERA,
     RECIPE_SETTINGS_KIND,
     CameraType,
     RecipeSettings,
@@ -259,7 +260,7 @@ class RecipesPage(QWidget):
 
     def _current_camera(self) -> CameraType:
         value = self.camera_combo.currentData()
-        return value if isinstance(value, CameraType) else CameraType.BOTTOM_CAMERA_1
+        return value if isinstance(value, CameraType) else DEFAULT_CAMERA
 
     # ------------------------------------------------------------------
     # Центральная колонка

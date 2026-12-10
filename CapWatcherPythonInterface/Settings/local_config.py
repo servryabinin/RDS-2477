@@ -12,22 +12,6 @@ from Enums.camera_type import build_camera_catalog
 from .folders import PROJECT_ROOT
 
 CAMERA_CONFIG_FILE = PROJECT_ROOT / "local_config.json"
-LEGACY_KINDS = {
-    "BottomCamera1": CameraKind.TOP,
-    "BottomCamera2": CameraKind.TOP,
-    "FrontCamera1": CameraKind.SIDE,
-    "FrontCamera2": CameraKind.SIDE,
-    "FrontCamera3": CameraKind.SIDE,
-    "FrontCamera4": CameraKind.SIDE,
-}
-LEGACY_LABELS = {
-    "BottomCamera1": "Верхняя камера 1",
-    "BottomCamera2": "Верхняя камера 2",
-    "FrontCamera1": "Боковая камера 1",
-    "FrontCamera2": "Боковая камера 2",
-    "FrontCamera3": "Боковая камера 3",
-    "FrontCamera4": "Боковая камера 4",
-}
 
 
 class LocalConfig:
@@ -60,33 +44,21 @@ class LocalConfig:
             for entry in source:
                 if not isinstance(entry, dict) or not entry.get("id"):
                     continue
+                camera_id = str(entry["id"])
+                if not camera_id.startswith("Camera_"):
+                    raise ValueError(
+                        f"ID камеры «{camera_id}» устарел. Используйте Camera_<id>."
+                    )
                 selected = entry.get("selected", {})
                 records.append({
-                    "id": str(entry["id"]),
+                    "id": camera_id,
                     "serial": str(entry.get("serial", "")).strip(),
                     "kind": CameraKind.from_value(entry.get("kind", "top")).value,
                     "label": str(entry.get("label", "")),
                     "selected": dict(selected) if isinstance(selected, dict) else {},
                 })
-        else:
-            # Миграция старого формата с ключами BottomCamera1/FrontCamera1.
-            legacy_data = source if isinstance(source, dict) else data
-            for code, entry in legacy_data.items():
-                if code == "module" or not isinstance(entry, (dict, str, int)):
-                    continue
-                if code not in LEGACY_KINDS:
-                    continue
-                value = entry if isinstance(entry, dict) else {"serial": entry}
-                serial = str(value.get("serial", "")).strip()
-                selected = value.get("selected", {})
-                if serial or selected:
-                    records.append({
-                        "id": code,
-                        "serial": serial,
-                        "kind": LEGACY_KINDS[code].value,
-                        "label": LEGACY_LABELS[code],
-                        "selected": dict(selected) if isinstance(selected, dict) else {},
-                    })
+        elif source is not None:
+            raise ValueError("local_config.json должен содержать список cameras нового формата")
 
         catalog = build_camera_catalog(records)
         for record, camera in zip(records, catalog):

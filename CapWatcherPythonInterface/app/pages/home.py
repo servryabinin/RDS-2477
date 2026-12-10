@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QPlainTextEdit,
+    QScrollArea,
     QTabWidget,
     QVBoxLayout,
     QWidget,
@@ -190,7 +191,7 @@ class HomePage(QWidget):
         layout.setSpacing(em(0.45))
 
         # ------------------------------------------------------------------
-        # Слева — сетка изображений с камер (2 колонки × 3 ряда)
+        # Слева — сетка камер с прокруткой после первых шести карточек.
         # ------------------------------------------------------------------
         images_panel = SectionPanel("Изображения с камер")
         camera_grid = QGridLayout()
@@ -217,7 +218,21 @@ class HomePage(QWidget):
             camera_grid.setColumnStretch(column, 1)
         for row in range(self.camera_rows):
             camera_grid.setRowStretch(row, 1)
-        images_panel.body.addLayout(camera_grid)
+        camera_grid_content = QWidget()
+        camera_grid_content.setLayout(camera_grid)
+        camera_grid_content.setMinimumHeight(
+            self.camera_rows * em(8.0) + max(0, self.camera_rows - 1) * em(0.45)
+        )
+        camera_scroll = QScrollArea()
+        camera_scroll.setObjectName("CameraGridScroll")
+        camera_scroll.setWidgetResizable(True)
+        camera_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        camera_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        camera_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        camera_scroll.setMaximumHeight(em(25.5))
+        camera_scroll.setWidget(camera_grid_content)
+        images_panel.body.addWidget(camera_scroll, 0, Qt.AlignmentFlag.AlignTop)
+        images_panel.body.addStretch(1)
 
         # ------------------------------------------------------------------
         # Справа — статусы, результаты и нижний ряд

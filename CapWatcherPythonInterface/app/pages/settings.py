@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 
 from Settings import (
     CAMERA_SETTINGS_KIND,
+    DEFAULT_CAMERA,
     CAMERA_TYPES,
     CameraSettings,
     CameraSettingsRepository,
@@ -224,7 +225,7 @@ class SettingsPage(QWidget):
 
     def _current_camera(self) -> CameraType:
         value = self.camera_combo.currentData()
-        return value if isinstance(value, CameraType) else CameraType.BOTTOM_CAMERA_1
+        return value if isinstance(value, CameraType) else DEFAULT_CAMERA
 
     def _refresh_camera_combo(self) -> None:
         """Обновляет доступность камер: занятые на «Главной» нельзя выбрать."""
