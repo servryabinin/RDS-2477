@@ -47,15 +47,7 @@ from ..widgets import (
 )
 from .quick_detectors import QuickDetectorSetup
 
-CAMERAS = [camera.label for camera in CAMERA_TYPES]
 logger = logging.getLogger("CapWatcher.UI")
-
-STATUS_ROWS = [
-    (camera.label, ConnectionStatus.DISCONNECTED.value, StreamState.STOPPED.value)
-    for camera in CAMERA_TYPES
-] + [
-    ("Модуль отбраковки (ПР-205)", "Не подключён", "—"),
-]
 
 
 class JournalPanel(SectionPanel):
@@ -181,6 +173,8 @@ class HomePage(QWidget):
         self.setObjectName("Page")
         self.cameras = camera_manager
         self.local_config = local_config
+        self.camera_labels = [camera.label for camera in CAMERA_TYPES]
+        self.camera_rows = max(1, (len(CAMERA_TYPES) + 1) // 2)
         self.image_saving_service = image_saving_service or ImageSavingService()
         self.active_module = None
         self.coordinator = InspectionCoordinator(self)
@@ -221,7 +215,7 @@ class HomePage(QWidget):
 
         for column in range(2):
             camera_grid.setColumnStretch(column, 1)
-        for row in range(3):
+        for row in range(self.camera_rows):
             camera_grid.setRowStretch(row, 1)
         images_panel.body.addLayout(camera_grid)
 
@@ -239,7 +233,11 @@ class HomePage(QWidget):
         status_row_layout.setSpacing(em(0.45))
 
         status_panel = SectionPanel("Статусы оборудования")
-        self.status_table = StatusTable(STATUS_ROWS)
+        status_rows = [
+            (camera.label, ConnectionStatus.DISCONNECTED.value, StreamState.STOPPED.value)
+            for camera in CAMERA_TYPES
+        ] + [("Модуль отбраковки (ПР-205)", "Не подключён", "—")]
+        self.status_table = StatusTable(status_rows)
         status_panel.body.addWidget(self.status_table, 1)
         status_row_layout.addWidget(status_panel, 3)
 
@@ -257,7 +255,7 @@ class HomePage(QWidget):
         self.results_tabs.setUsesScrollButtons(True)
         self.results_views: dict[str, ResultsView] = {}
         self.results_tabs.addTab(ResultsView("по всем камерам"), "Общие")
-        for camera in CAMERAS:
+        for camera in self.camera_labels:
             view = ResultsView(camera, allow_defect_toggles=True)
             view.defect_table.defectToggled.connect(
                 lambda defect, checked, name=camera: self._on_defect_toggled(
@@ -290,7 +288,7 @@ class HomePage(QWidget):
 
         assignments_panel = SectionPanel("Управление инспекцией")
         self.assignments_panel = assignments_panel
-        self.assignments = AssignmentsPanel(CAMERAS)
+        self.assignments = AssignmentsPanel(self.camera_labels)
         assignments_panel.body.addWidget(self.assignments, 1)
         bottom_layout.addWidget(assignments_panel, 3)
         bottom_layout.addWidget(log_panel, 2)
@@ -382,7 +380,7 @@ class HomePage(QWidget):
                 self.camera_grid.addWidget(tile, index // 2, index % 2)
             for column in range(2):
                 self.camera_grid.setColumnStretch(column, 1)
-            for row in range(3):
+            for row in range(self.camera_rows):
                 self.camera_grid.setRowStretch(row, 1)
             self._expanded_camera = None
             return
@@ -392,10 +390,10 @@ class HomePage(QWidget):
             self.camera_grid.removeWidget(tile)
             tile.set_expanded(tile is selected)
             tile.setVisible(tile is selected)
-        self.camera_grid.addWidget(selected, 0, 0, 3, 2)
+        self.camera_grid.addWidget(selected, 0, 0, self.camera_rows, 2)
         self.camera_grid.setColumnStretch(0, 1)
         self.camera_grid.setColumnStretch(1, 0)
-        for row in range(3):
+        for row in range(self.camera_rows):
             self.camera_grid.setRowStretch(row, 1)
         self._expanded_camera = camera
 
@@ -717,13 +715,13 @@ class HomePage(QWidget):
 
     def set_module_connected(self, connected: bool) -> None:
         self.status_table.set_row(
-            len(CAMERAS),
+            len(CAMERA_TYPES),
             "Подключён" if connected else "Не подключён",
             "—",
         )
 
     def set_module_type(self, module_type: str) -> None:
-        self.status_table.set_equipment_name(len(CAMERAS), module_type)
+        self.status_table.set_equipment_name(len(CAMERA_TYPES), module_type)
 
     def set_active_module(self, module) -> None:
         self.active_module = module

@@ -51,7 +51,6 @@ from ..widgets import (
     spin,
 )
 
-CAMERAS = [camera.label for camera in CAMERA_TYPES]
 logger = logging.getLogger("CapWatcher.Module")
 _EMPTY_FRAME_LABEL = "Кадр — | —×— | —"
 
@@ -76,6 +75,7 @@ class SettingsPage(QWidget):
         self._home = None
         self._visible = False
         self._camera_manager = camera_manager
+        self.camera_labels = [camera.label for camera in CAMERA_TYPES]
         self._session = None
         self._session_camera: CameraType | None = None
         self._parameters: list[CameraParameter] = []
@@ -824,7 +824,7 @@ class SettingsPage(QWidget):
         connection_panel.body.addWidget(connection_host)
         panel.body.addWidget(connection_panel)
 
-        self.module_table = QTableWidget(10, 3)
+        self.module_table = QTableWidget(len(self.camera_labels) + 4, 3)
         self.module_table.setObjectName("ParametersTable")
         self.module_table.setHorizontalHeaderLabels(
             ["Камера / параметр", "Расстояние от датчика, тики", "Регистр"]
@@ -850,7 +850,7 @@ class SettingsPage(QWidget):
 
         self.module_camera_values: dict[str, tuple[object, object]] = {}
         self.module_boolean_registers: dict[str, object] = {}
-        table_rows = CAMERAS + [
+        table_rows = self.camera_labels + [
             "Отбраковщик",
             "Отбраковщик вкл/выкл",
             "Звуковой сигнал вкл/выкл",
@@ -860,12 +860,12 @@ class SettingsPage(QWidget):
             item = QTableWidgetItem(title)
             item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
             self.module_table.setItem(row, 0, item)
-            if row <= len(CAMERAS):
+            if row <= len(self.camera_labels):
                 distance = spin(0, 0, 2_147_483_647)
                 register = spin(0, 0, 65_535)
                 self.module_table.setCellWidget(row, 1, distance)
                 self.module_table.setCellWidget(row, 2, register)
-                key = "Отбраковщик" if row == len(CAMERAS) else title
+                key = "Отбраковщик" if row == len(self.camera_labels) else title
                 self.module_camera_values[key] = (distance, register)
             elif title == "Качество":
                 self.module_quality_register = spin(0, 0, 65_535)
@@ -876,11 +876,11 @@ class SettingsPage(QWidget):
                     row, 2, self.module_quality_register
                 )
             else:
-                state = checkbox("", row == len(CAMERAS) + 1)
+                state = checkbox("", row == len(self.camera_labels) + 1)
                 self.module_table.setCellWidget(row, 1, state)
                 register = spin(0, 0, 65_535)
                 self.module_table.setCellWidget(row, 2, register)
-                if row == len(CAMERAS) + 1:
+                if row == len(self.camera_labels) + 1:
                     self.module_rejector_enabled = state
                     self.module_boolean_registers["Отбраковщик вкл/выкл"] = register
                 else:

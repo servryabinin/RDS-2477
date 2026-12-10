@@ -1,5 +1,5 @@
 """Настройки приложения и переиспользуемое JSON-хранилище."""
-from Enums import CAMERA_TYPES, CameraType, DefectType
+from Enums import CAMERA_TYPES, CameraKind, CameraType, DefectType
 
 from .camera import CameraSettings, CameraSettingsRepository
 from .detector import DetectorSettings, DetectorSettingsRepository
@@ -28,6 +28,7 @@ __all__ = [
     "CAMERA_SETTINGS_FOLDER",
     "CAMERA_SETTINGS_KIND",
     "CAMERA_TYPES",
+    "CameraKind",
     "CameraSettings",
     "CameraSettingsRepository",
     "CameraType",

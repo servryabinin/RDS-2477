@@ -390,6 +390,7 @@ class CameraManager(QObject):
         super().__init__(parent)
         self.config = config or LocalConfig()
         self._devices: dict[CameraType, Any] = {}
+        self._all_devices: dict[str, Any] = {}
         self._connections: dict[CameraType, ConnectionStatus] = {
             camera: ConnectionStatus.DISCONNECTED for camera in CAMERA_TYPES
         }
@@ -418,8 +419,10 @@ class CameraManager(QObject):
     def refresh(self) -> None:
         """Перечитывает список устройств и обновляет статусы подключения."""
         self._devices.clear()
+        self._all_devices.clear()
         if self._ensure_sdk():
             for serial, device_info in enumerate_devices():
+                self._all_devices[serial] = device_info
                 camera = self._camera_for_serial(serial)
                 if camera is not None and camera not in self._devices:
                     self._devices[camera] = device_info
@@ -433,6 +436,11 @@ class CameraManager(QObject):
             if status is not self._connections.get(camera):
                 self._connections[camera] = status
                 self.connectionChanged.emit(camera, status)
+
+    def available_serials(self) -> tuple[str, ...]:
+        """Серийные номера обнаруженных, ещё не назначенных камер."""
+        assigned = set(self.config.camera_serials.values())
+        return tuple(sorted(serial for serial in self._all_devices if serial not in assigned))
 
     def _camera_for_serial(self, serial: str) -> CameraType | None:
         if not serial:

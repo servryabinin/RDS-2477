@@ -222,7 +222,9 @@ class QuickDetectorSetup(QWidget):
 
     def _current_camera(self) -> CameraType:
         value = self.camera_combo.currentData()
-        return value if isinstance(value, CameraType) else CAMERA_TYPES[0]
+        return value if isinstance(value, CameraType) else (
+            CAMERA_TYPES[0] if CAMERA_TYPES else CameraType.BOTTOM_CAMERA_1
+        )
 
     def _settings_for_camera(self, camera: CameraType) -> DetectorSettings:
         name = self._current_name_provider(camera)

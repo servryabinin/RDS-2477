@@ -9,6 +9,7 @@ from Settings import LocalConfig
 from .camera_service import CameraManager
 from .image_saving_service import ImageSavingService
 from .pages.about import AboutPage
+from .pages.camera_admin import CameraAdminPage
 from .pages.detectors import DetectorsPage
 from .pages.home import HomePage
 from .pages.logs import LogsPage
@@ -52,6 +53,7 @@ class MainWindow(QMainWindow):
         )
         self.logs = LogsPage()
         self.about = AboutPage()
+        self.camera_admin = CameraAdminPage(self.local_config, self.cameras)
         self.tabs.currentChanged.connect(self._on_tab_changed)
         self.settings.moduleConnected.connect(self.home.set_module_connected)
 
@@ -68,6 +70,7 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self.recipes, "Рецепты")
         self.tabs.addTab(self.detectors, "Детекторы")
         self.tabs.addTab(self.settings, "Настройки камер и модуля")
+        self.tabs.addTab(self.camera_admin, "Администрирование камер")
         self.tabs.addTab(self.logs, "Журнал событий")
         self.tabs.addTab(self.about, "О нас")
 

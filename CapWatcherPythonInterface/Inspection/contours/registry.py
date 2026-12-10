@@ -1,5 +1,5 @@
 """Выбирает обработчик контура по типу камеры."""
-from Enums import CAMERA_TYPES
+from Enums import CAMERA_TYPES, CameraKind
 
 from .side import SideContourProcessor
 from .top import TopContourProcessor
@@ -10,7 +10,7 @@ class CameraContourRegistry:
         top = TopContourProcessor()
         side = SideContourProcessor()
         self._processors = {
-            camera: (side if camera.name.startswith("FRONT_") else top)
+            camera: (side if camera.kind is CameraKind.SIDE else top)
             for camera in CAMERA_TYPES
         }
 
