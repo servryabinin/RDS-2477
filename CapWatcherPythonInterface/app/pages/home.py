@@ -191,7 +191,7 @@ class HomePage(QWidget):
         layout.setSpacing(em(0.45))
 
         # ------------------------------------------------------------------
-        # Слева — сетка камер с прокруткой после первых шести карточек.
+        # Слева — сетка камер, прокручиваемая при нехватке высоты.
         # ------------------------------------------------------------------
         images_panel = SectionPanel("Изображения с камер")
         camera_grid = QGridLayout()
@@ -229,10 +229,8 @@ class HomePage(QWidget):
         camera_scroll.setFrameShape(QFrame.Shape.NoFrame)
         camera_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         camera_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-        camera_scroll.setMaximumHeight(em(25.5))
         camera_scroll.setWidget(camera_grid_content)
-        images_panel.body.addWidget(camera_scroll, 0, Qt.AlignmentFlag.AlignTop)
-        images_panel.body.addStretch(1)
+        images_panel.body.addWidget(camera_scroll, 1)
 
         # ------------------------------------------------------------------
         # Справа — статусы, результаты и нижний ряд
