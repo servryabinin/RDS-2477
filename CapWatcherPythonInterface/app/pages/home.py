@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+from math import ceil
 
 from PySide6.QtCore import QEvent, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QCursor, QPainter, QPen
@@ -157,6 +158,52 @@ class JournalToggle(QFrame):
         super().mousePressEvent(event)
 
 
+class CameraGridScrollArea(QScrollArea):
+    """Показывает три ряда камер; следующие ряды доступны прокруткой."""
+
+    def __init__(self, content: QWidget, row_count: int, parent=None) -> None:
+        super().__init__(parent)
+        self.content = content
+        self.row_count = max(1, row_count)
+        self.row_gap = em(0.45)
+        self._expanded = False
+        self.setWidgetResizable(True)
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.viewport().setStyleSheet("background: #FFFFFF;")
+        self.content.setObjectName("CameraGridContent")
+        self.content.setStyleSheet("background: #FFFFFF;")
+        self.setWidget(content)
+        self._update_content_height()
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 (Qt API)
+        super().resizeEvent(event)
+        self._update_content_height()
+
+    def set_expanded(self, expanded: bool) -> None:
+        self._expanded = expanded
+        self.setVerticalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+            if expanded
+            else Qt.ScrollBarPolicy.ScrollBarAsNeeded
+        )
+        self._update_content_height()
+
+    def _update_content_height(self) -> None:
+        if self._expanded:
+            minimum_height = max(1, self.viewport().height())
+        else:
+            viewport_height = max(self.viewport().height(), em(24.0))
+            row_height = max(em(8.0), viewport_height / 3)
+            minimum_height = ceil(
+                self.row_count * row_height
+                + max(0, self.row_count - 1) * self.row_gap
+            )
+        if self.content.minimumHeight() != minimum_height:
+            self.content.setMinimumHeight(minimum_height)
+
+
 class HomePage(QWidget):
     """Главный экран макета."""
 
@@ -220,16 +267,9 @@ class HomePage(QWidget):
             camera_grid.setRowStretch(row, 1)
         camera_grid_content = QWidget()
         camera_grid_content.setLayout(camera_grid)
-        camera_grid_content.setMinimumHeight(
-            self.camera_rows * em(8.0) + max(0, self.camera_rows - 1) * em(0.45)
-        )
-        camera_scroll = QScrollArea()
+        camera_scroll = CameraGridScrollArea(camera_grid_content, self.camera_rows)
         camera_scroll.setObjectName("CameraGridScroll")
-        camera_scroll.setWidgetResizable(True)
-        camera_scroll.setFrameShape(QFrame.Shape.NoFrame)
-        camera_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        camera_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-        camera_scroll.setWidget(camera_grid_content)
+        self.camera_scroll = camera_scroll
         images_panel.body.addWidget(camera_scroll, 1)
 
         # ------------------------------------------------------------------
@@ -396,6 +436,7 @@ class HomePage(QWidget):
             for row in range(self.camera_rows):
                 self.camera_grid.setRowStretch(row, 1)
             self._expanded_camera = None
+            self.camera_scroll.set_expanded(False)
             return
 
         selected = self.tiles[self._row_for(camera)]
@@ -409,6 +450,7 @@ class HomePage(QWidget):
         for row in range(self.camera_rows):
             self.camera_grid.setRowStretch(row, 1)
         self._expanded_camera = camera
+        self.camera_scroll.set_expanded(True)
 
     def _on_output_mode_changed(self, row: int, mode: str) -> None:
         if 0 <= row < len(CAMERA_TYPES):
