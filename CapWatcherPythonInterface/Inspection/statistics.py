@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 
 from Enums import CAMERA_TYPES, CameraType, DefectType, DefectStatus
 
-from .models import CameraInspectionResult, LidInspectionResult
+from .models import CameraInspectionResult, LidInspectionResult, LidStatus
 
 
 @dataclass
@@ -20,6 +20,7 @@ class ScopeStatistics:
     lids_total: int = 0
     lids_ok: int = 0
     lids_ng: int = 0
+    lids_incomplete: int = 0
     lid_processing_ms: float = 0.0
 
     def __post_init__(self) -> None:
@@ -61,6 +62,9 @@ class StatisticsService:
                 scope.defect_counts[defect] += 1
 
     def record_lid(self, result: LidInspectionResult) -> None:
+        if result.status is LidStatus.INCOMPLETE:
+            self.overall.lids_incomplete += 1
+            return
         self.overall.lids_total += 1
         self.overall.lid_processing_ms = result.processing_sum_ms
         latest_defect_times = {defect: 0.0 for defect in DefectType}

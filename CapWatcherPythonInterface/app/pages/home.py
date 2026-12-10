@@ -34,6 +34,7 @@ from Settings.recipe import RecipeSettings
 from Enums import DefectType
 from Inspection import FramePacket, InspectionCoordinator, StatisticsService
 from Inspection.config import CameraInspectionConfig, InspectionConfigSnapshot
+from Inspection.models import LidStatus
 from ..image_saving_service import ImageSavingService
 from ..logging_service import get_log_bridge
 
@@ -195,7 +196,11 @@ class CameraGridScrollArea(QScrollArea):
             minimum_height = max(1, self.viewport().height())
         else:
             viewport_height = max(self.viewport().height(), em(24.0))
-            row_height = max(em(8.0), viewport_height / 3)
+            visible_rows = min(3, self.row_count)
+            visible_gaps = max(0, visible_rows - 1) * self.row_gap
+            row_height = max(
+                em(8.0), (viewport_height - visible_gaps) / visible_rows
+            )
             minimum_height = ceil(
                 self.row_count * row_height
                 + max(0, self.row_count - 1) * self.row_gap
@@ -639,6 +644,7 @@ class HomePage(QWidget):
         view = self.results_views[camera.label]
         for row, value in enumerate((
             str(stats.total), str(stats.ok), str(stats.ng),
+            "—",
             f"{100 * stats.ok / stats.total if stats.total else 0:.1f}",
             f"{100 * stats.ng / stats.total if stats.total else 0:.1f}",
             f"{stats.processing_ms:.1f} ms",
@@ -671,8 +677,9 @@ class HomePage(QWidget):
         common = self.results_tabs.widget(0).general_table
         for row, value in enumerate((
             str(total), str(overall.lids_ok), str(overall.lids_ng),
-            f"{100 * overall.lids_ok / total:.1f}",
-            f"{100 * overall.lids_ng / total:.1f}",
+            str(overall.lids_incomplete),
+            f"{100 * overall.lids_ok / total if total else 0:.1f}",
+            f"{100 * overall.lids_ng / total if total else 0:.1f}",
             f"{overall.lid_processing_ms:.1f} ms",
         )):
             common.set_value(row, value)
@@ -692,8 +699,17 @@ class HomePage(QWidget):
                     "Код качества не отправлен: подключите модуль и задайте регистр качества в его профиле"
                 )
                 self._quality_register_warning_logged = True
-        state = "OK" if accepted else "NG"
-        details = f"; неполный набор кадров" if result.status.value == "INCOMPLETE" else ""
+        incomplete = result.status is LidStatus.INCOMPLETE
+        state = "НЕПОЛНАЯ" if incomplete else "OK" if accepted else "NG"
+        details = ""
+        if incomplete:
+            missing = sorted(
+                camera.label
+                for camera in result.expected_cameras - result.cameras.keys()
+            )
+            details = "; неполный набор кадров"
+            if missing:
+                details += "; не получены: " + ", ".join(missing)
         camera_summaries = []
         for camera_result in result.cameras.values():
             camera_state = "NG" if camera_result.is_ng else "OK"

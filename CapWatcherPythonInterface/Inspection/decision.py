@@ -11,12 +11,15 @@ class QualityDecision:
     def decide(self, lid: LidInspectionResult, incomplete: bool) -> LidInspectionResult:
         expected = lid.expected_cameras
         complete_views = bool(expected) and expected.issubset(lid.cameras)
+        is_incomplete = incomplete or not complete_views
         is_good = (
-            not incomplete
-            and complete_views
+            not is_incomplete
             and all(not lid.cameras[camera].is_ng for camera in expected)
         )
-        lid.status = LidStatus.INCOMPLETE if incomplete else LidStatus.COMPLETE
-        lid.quality_code = self.GOOD if is_good else self.BAD
+        lid.status = LidStatus.INCOMPLETE if is_incomplete else LidStatus.COMPLETE
+        lid.quality_code = (
+            None if is_incomplete
+            else self.GOOD if is_good else self.BAD
+        )
         lid.processing_sum_ms = sum(camera.processing_ms for camera in lid.cameras.values())
         return lid

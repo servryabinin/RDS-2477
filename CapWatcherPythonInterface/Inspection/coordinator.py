@@ -85,7 +85,7 @@ class InspectionCoordinator(QObject):
         if not self._active:
             return
         for lid in self._association.expire():
-            lid.quality_output_enabled = self._active == set(CAMERA_TYPES)
+            lid.quality_output_enabled = False
             self.lidResultReady.emit(self._decision.decide(lid, incomplete=True))
 
     def close(self) -> None:
